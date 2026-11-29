@@ -1,6 +1,6 @@
 // ./core/library/subbotManager.js
 import path from 'path'
-import { BaileysIPC } from 'baileys-ipc'
+import { Manager } from 'baileys-ipc'
 import { resolveMessage } from './message.js'
 import { dbStorage, createDbInstance } from './hyperDBAdapter.js'
 import socketExtensions from '../../library/socket.extensions.js'
@@ -12,7 +12,7 @@ export async function initSubbotManager({ modules, mainLogic }) {
     if (subbotManagerInstance) return subbotManagerInstance
 
     const storagePath = path.resolve('./storage/subs')
-    const manager = new BaileysIPC(storagePath)
+    const manager = new Manager({ storage: storagePath })
 
     const getSubDb = async (instanceId) => {
         if (subDbInstances.has(instanceId)) return subDbInstances.get(instanceId)
@@ -25,56 +25,38 @@ export async function initSubbotManager({ modules, mainLogic }) {
         return subDb
     }
 
-    const patchWorkerSafety = (instance) => {
-        if (!instance.worker) return
-        const rawWorker = instance.worker
-        rawWorker.send = function (data, transferList) {
-            if (!this.worker) return null
-            try {
-                if (Array.isArray(transferList) && transferList.length > 0) {
-                    return this.worker.postMessage(data, transferList)
-                }
-                return this.worker.postMessage(data)
-            } catch (e) {
-                return console.error(e)
-            }
-        }
-    }
+    const sockOf = (session) => session.mutableSock
 
-    const setupSubbotUser = (instance) => {
-        const creds = manager.StoreIPCs.getCreds(instance.instanceId)
-        const rawId = (creds?.me?.id || instance.instanceId).split('@')[0].split(':')[0]
+    const setupSubbotUser = (session) => {
+        const creds = manager.creds(session.id)
+        const rawId = (creds?.me?.id || session.id).split('@')[0].split(':')[0]
         const rawLid = creds?.me?.lid ? creds.me.lid.split('@')[0].split(':')[0] : null
 
-        const userData = {
+        const sock = sockOf(session)
+        sock.user = {
             id: `${rawId}@s.whatsapp.net`,
             lid: rawLid ? `${rawLid}@lid` : null,
             name: creds?.me?.name || 'Sub-Bot'
         }
-
-        instance.sock.user = userData
-        instance.sock.conn = instance.sock
-        if (instance.Intercept) instance.Intercept.user = userData
+        sock.conn = sock
     }
 
-    const bindSubbotSocket = async (instance) => {
-        if (!instance.sock) return
-        patchWorkerSafety(instance)
-        setupSubbotUser(instance)
+    const bindSubbotSocket = async (session) => {
+        const sock = sockOf(session)
+        setupSubbotUser(session)
 
         if (global.sock?.waUploadToServer) {
-            instance.sock.waUploadToServer = global.sock.waUploadToServer
+            sock.waUploadToServer = global.sock.waUploadToServer
         }
-        
-        // Asignamos la DB al socket por si algún plugin quiere usarla directo
-        instance.sock.db = await getSubDb(instance.instanceId)
 
-        instance.sock.isSubbot = true
-        instance.sock.plugins = modules.getFolder('plugins')
-        instance.sock.modules = modules
-        await socketExtensions(instance.sock)
+        sock.db = await getSubDb(session.id)
 
-        instance.sock.profilePictureUrl = async (jid, type = 'image') => {
+        sock.isSubbot = true
+        sock.plugins = modules.getFolder('plugins')
+        sock.modules = modules
+        await socketExtensions(sock)
+
+        sock.profilePictureUrl = async (jid, type = 'image') => {
             try {
                 if (typeof global.sock?.profilePictureUrl === 'function') {
                     return await global.sock.profilePictureUrl(jid, type)
@@ -83,20 +65,23 @@ export async function initSubbotManager({ modules, mainLogic }) {
             return 'https://files.catbox.moe/obz4b4.jpg'
         }
 
-        instance.sock._extensionsBound = true
+        sock._extensionsBound = true
     }
 
-    const attachPipeline = (instance) => {
-        instance.on('messages.upsert', async (rawMessages) => {
-            const messages = rawMessages?.messages
-            if (!Array.isArray(messages) || !instance.sock) return
+    const attachPipeline = (session) => {
+        const sock = sockOf(session)
 
-            if (!instance.sock._extensionsBound) {
-                await bindSubbotSocket(instance)
+        session.on('error', (e) => console.error(`[SubBot:${session.id}] ${e.code}: ${e.message}`))
+
+        session.on('baileys:messages.upsert', async (rawMessages) => {
+            const messages = rawMessages?.messages
+            if (!Array.isArray(messages)) return
+
+            if (!sock._extensionsBound) {
+                await bindSubbotSocket(session)
             }
 
-            // Obtenemos la DB de este subbot
-            const subDb = await getSubDb(instance.instanceId)
+            const subDb = await getSubDb(session.id)
 
             for (const rawMessage of messages) {
                 if (!rawMessage || !rawMessage.message) continue
@@ -119,11 +104,11 @@ export async function initSubbotManager({ modules, mainLogic }) {
                 }
 
                 if (m.contextInfo?.quotedMessage) {
-                    const botId = instance.sock.user?.id?.split(':')[0]
+                    const botId = sock.user?.id?.split(':')[0]
                     const quotedId = m.contextInfo.stanzaId
                     const remoteJid = m.contextInfo.remoteJid || m.raw.key.remoteJid
                     const participant = m.contextInfo.participant || remoteJid
-                    const fromMe = participant.split(':')[0] === botId || participant === instance.sock.user?.lid
+                    const fromMe = participant.split(':')[0] === botId || participant === sock.user?.lid
 
                     const quotedKey = {
                         remoteJid,
@@ -151,20 +136,19 @@ export async function initSubbotManager({ modules, mainLogic }) {
                     }
                 }
 
-                m.sock = instance.sock
+                m.sock = sock
 
                 try {
                     const control = { end: false }
                     const files = mainLogic.query({ enabled: true })
                     const sorted = files.sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity))
 
-                    // ENVOLVEMOS EL PIPELINE EN EL CONTEXTO DE LA DB DEL SUBBOT
                     await dbStorage.run(subDb, async () => {
                         for (const handler of sorted) {
-                            if (control.end || !instance.sock) break
+                            if (control.end) break
                             await handler.script.call(m, {
-                                sock: instance.sock,
-                                conn: instance.sock,
+                                sock,
+                                conn: sock,
                                 control,
                                 modules
                             })
@@ -172,39 +156,39 @@ export async function initSubbotManager({ modules, mainLogic }) {
                     })
                     
                 } catch (err) {
-                    console.error(`[SubBot:${instance.instanceId}] Error en pipeline:`, err.stack || err)
+                    console.error(`[SubBot:${session.id}] Error en pipeline:`, err.stack || err)
                 }
             }
         })
 
-        instance.on('connection.update', async (update) => {
-            if (update.type === 'connection_open') {
-                console.log(`[SubBot:${instance.instanceId}] Sesion conectada con exito`)
-                setupSubbotUser(instance)
-                await bindSubbotSocket(instance)
-            }
+        session.on('open', async () => {
+            console.log(`[SubBot:${session.id}] Sesion conectada con exito`)
+            await bindSubbotSocket(session)
+        })
+
+        session.on('close', ({ statusCode, loggedOut }) => {
+            if (loggedOut) console.log(`[SubBot:${session.id}] Sesion cerrada desde WhatsApp (${statusCode})`)
         })
     }
 
-    const saved = manager.StoreIPCs.list()
-    for (const id of saved) {
+    for (const id of manager.stored()) {
         try {
             console.log(`[SubBot Manager] Restaurando sesion de SQLite: ${id}`)
-            const instance = manager.createInstance(id, { connectType: 'qr-code' })
-            await bindSubbotSocket(instance)
-            attachPipeline(instance)
-            await instance.start()
+            const session = manager.create(id, { auth: { mode: 'qr' } })
+            await bindSubbotSocket(session)
+            attachPipeline(session)
+            await session.start()
         } catch (e) {
             console.error(`[SubBot Manager] Error restaurando ${id}:`, e.message)
         }
     }
 
-    manager.spawnSubbot = async (instanceId, options) => {
-        const instance = manager.createInstance(instanceId, options)
-        await bindSubbotSocket(instance)
-        attachPipeline(instance)
-        await instance.start()
-        return instance
+    manager.spawnSubbot = async (id, options) => {
+        const session = manager.create(id, options)
+        await bindSubbotSocket(session)
+        attachPipeline(session)
+        await session.start()
+        return session
     }
 
     subbotManagerInstance = manager
