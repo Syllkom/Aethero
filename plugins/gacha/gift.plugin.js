@@ -7,6 +7,7 @@ export default {
     usage: 'gift ‹id/nombre› @usuario',
     script: async (m, { sock, plugin }) => {
         const gacha = plugin.import('@gacha')
+        const rpg = plugin.import('@rpg')
         
         const targetId = m.quoted ? m.quoted.sender.id : m.sender.mentioned[0]
         
@@ -52,33 +53,34 @@ export default {
                         
                         if (['si', 'yes', 'confirmar'].includes(text.toLowerCase().trim())) {
                             const db = await global.db.open('@rpg')
-                            
+                            const { user: receiver } = await rpg.getUser(ctx.state.targetId)
+
                             const globalEntry = db.gacha?.global?.[ctx.state.charId]
                             const currentOwner = (typeof globalEntry === 'object') ? globalEntry.owner : globalEntry
-                            
+
                             if (currentOwner !== m.sender.id) {
                                 return m.reply('✗ Error: Ya no eres el dueño de este personaje.')
                             }
 
-                            if (db.users[m.sender.id]?.inventory) {
-                                const inventory = db.users[m.sender.id].inventory
-                                const idx = inventory.findIndex(i => i.id === ctx.state.charId)
-                                
-                                if (idx !== -1) {
-                                    const [itemToMove] = inventory.splice(idx, 1)
-                                    
-                                    db.users[ctx.state.targetId] ||= { inventory: [] }
-                                    db.users[ctx.state.targetId].inventory ||= []
-                                    
-                                    itemToMove.date = Date.now()
-                                    db.users[ctx.state.targetId].inventory.push(itemToMove)
-                                }
+                            const inventory = db.users[m.sender.id]?.inventory || []
+                            const idx = inventory.findIndex(i => i.id === ctx.state.charId)
+                            if (idx === -1) {
+                                return m.reply('✗ Error: Ese personaje ya no está en tu inventario.')
                             }
-                            
-                            if (globalEntry) globalEntry.owner = ctx.state.targetId
-                            
-                            const charName = db.users[ctx.state.targetId].inventory.find(i => i.id === ctx.state.charId)?.name || 'Personaje'
-                            
+
+                            const [itemToMove] = inventory.splice(idx, 1)
+                            itemToMove.date = Date.now()
+                            receiver.inventory ||= []
+                            receiver.inventory.push(itemToMove)
+
+                            if (typeof globalEntry === 'object') {
+                                globalEntry.owner = ctx.state.targetId
+                                globalEntry.forSale = false
+                                globalEntry.price = 0
+                            }
+
+                            const charName = itemToMove.name || 'Personaje'
+
                             await m.reply(`✓ Regalo enviado.\n*${charName}* ahora pertenece a @${ctx.state.targetId.split('@')[0]}`, { contextInfo: { mentionedJid: [ctx.state.targetId] } })
 
                         } else {
