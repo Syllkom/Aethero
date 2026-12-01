@@ -210,7 +210,9 @@ export default {
             const targetId = m.quoted ? m.quoted.sender.id : m.sender.mentioned[0]
             if (!targetId) return m.reply('ⓘ Menciona a tu víctima.')
             if (targetId === m.sender.id) return m.reply('ⓘ No puedes robarte a ti mismo.')
-            
+
+            user.cooldowns.rob = now
+
             const { user: victim } = await rpg.getUser(targetId)
             const limits = { money: 100, gold: 10, diamond: 5 }
             const types = ['money', 'gold', 'diamond']
@@ -300,12 +302,12 @@ export default {
             
             if (now - user.cooldowns.work < cooldownTime) return m.reply('ⓘ Estás cansado, descansa un poco más.')
 
-            await m.react('wait')
-
             const pay = Math.floor(Math.random() * 91) + 10
             user.money += pay
             user.cooldowns.work = now
             user.cooldowns.work_type = pay > 50 ? 'hard' : 'low'
+
+            await m.react('wait')
 
             const lore = pay > 50 ? getRandom(WORK_STORIES_HARD) : getRandom(WORK_STORIES_EASY)
             
@@ -318,9 +320,9 @@ export default {
             user.cooldowns.mine ||= 0
             if (now - user.cooldowns.mine < 300000) return m.reply('ⓘ Minar cansa mucho. Espera 5 minutos.')
             
-            await m.react('wait')
             const success = Math.random() > 0.3
             user.cooldowns.mine = now
+            await m.react('wait')
 
             if (!success) {
                 const loreFail = getRandom(MINE_STORIES_FAIL)
@@ -351,4 +353,4 @@ export default {
 
         }
     }
-}
+                }
