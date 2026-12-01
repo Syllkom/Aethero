@@ -3,7 +3,8 @@ import {
     Browsers,
     DisconnectReason,
     makeCacheableSignalKeyStore,
-    fetchLatestBaileysVersion
+    fetchLatestBaileysVersion,
+    fetchLatestWaWebVersion
 } from '@whiskeysockets/baileys'
 
 import { EventEmitter } from 'events'
@@ -15,7 +16,15 @@ import fs from 'fs/promises'
 import qrCode from 'qrcode'
 import pino from 'pino'
 
-const { version } = await fetchLatestBaileysVersion()
+const resolveWaVersion = async () => {
+    try {
+        const r = await fetchLatestWaWebVersion()
+        if (Array.isArray(r?.version) && r.version.length === 3) return r.version
+    } catch {}
+    const r = await fetchLatestBaileysVersion()
+    return r.version
+}
+const version = await resolveWaVersion()
 
 const CONNECTION = {
     version: version,
@@ -285,4 +294,4 @@ export class MakeClient {
         await this.stop()
         return true
     }
-}
+                }
