@@ -4,6 +4,7 @@ import { downloadMediaMessage, generateWAMessageContent, generateWAMessageFromCo
 
 import { imageWebp, videoWebp } from './media/mediaConverter.js'
 import $base from '../core/library/hyperDBAdapter.js'
+import { markSent } from '../core/library/ownEcho.js'
 
 import { buildCatalog, buildOrder, buildPayment, buildInvoice, buildProductList } from './builders/commerce.builder.js'
 import { buildLocationMenu, buildInteractiveMenu, buildCards, buildMediaMenu, buildPollSnapshot, buildProductMenu, buildAdMenu, executeAlbumMessage, buildOrderStatusMenu, buildLocationButtons, buildPairedMedia } from './builders/interactive.builder.js'
@@ -215,6 +216,7 @@ export default async function (sock) {
             const isPrivate = jid.endsWith('@s.whatsapp.net') || jid.endsWith('@lid')
             const msgId = options.messageId || generateID()
             options.messageId = msgId
+            markSent(msgId)
 
             if (global.config?.iconAI && isPrivate) {
                 options.additionalNodes = options.additionalNodes || []
@@ -333,7 +335,10 @@ export default async function (sock) {
             }
 
             options.additionalNodes = globalNodes.length > 0 ? globalNodes : undefined
+            options.messageId = msgId
+            markSent(msgId)
             const sent = await originalSendMessage(jid, content, options)
+            if (sent?.key?.id) markSent(sent.key.id)
             if (sent?.message) {
                 await recordHistory(sock, jid, sent.key?.id || msgId, sent.message)
             }
@@ -405,4 +410,4 @@ export default async function (sock) {
         console.error('SocketExtensions Error:', e)
     }
     return sock
-}
+                    }
