@@ -16,8 +16,7 @@ export default {
 
         let senderNumberId = Object.values(this.raw.key).find(v => typeof v === 'string' && v.endsWith('@s.whatsapp.net'))?.split('@')[0]
             || this.raw.key?.participant?.split('@')[0]
-            || botNum
-            || undefined
+            || (isFromMe ? botNum : undefined)
 
         this.sender = {
             id: senderLidId || (senderNumberId ? senderNumberId + '@s.whatsapp.net' : undefined),
