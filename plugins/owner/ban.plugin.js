@@ -40,6 +40,14 @@ export default {
         const targetDB = await m.db(target)
         if (!targetDB) return m.reply('✗ Error al obtener los datos del usuario.')
 
+        const dbRoles = targetDB.roles || {}
+        if (dbRoles.root && !targetConfigRoles.root) {
+            return m.reply('✗ *Acción denegada:* No puedes banear a un administrador ROOT.')
+        }
+        if (dbRoles.owner && !isRoot) {
+            return m.reply('✗ *Acción denegada:* Solo un ROOT puede banear a otro Owner.')
+        }
+
         const isBanCmd = ['ban', 'banear'].includes(m.command)
 
         if (isBanCmd) {
