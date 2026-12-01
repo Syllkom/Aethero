@@ -107,10 +107,12 @@ export default {
 
         if (['buy', 'comprar', 'sell', 'vender'].includes(subCmd)) {
             const itemInput = m.args[1]?.toLowerCase()
-            const amount    = parseInt(m.args[2]) || 1
+            const amount    = m.args[2] === undefined ? 1 : Number(m.args[2])
             const isBuying  = ['buy', 'comprar'].includes(subCmd)
             if (!['oro', 'gold', 'diamante', 'diamond'].includes(itemInput))
                 return m.reply('⚠ Solo puedes comerciar divisas con: oro, diamante.')
+            if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1_000_000)
+                return m.reply('⚠ Cantidad invalida. Usa un numero entero entre 1 y 1.000.000.')
             const type     = (itemInput === 'oro' || itemInput === 'gold') ? 'gold' : 'diamond'
             const rate     = RATES[type]
             const totalVal = rate.cost * amount
@@ -305,4 +307,4 @@ export default {
         
         await m.react('done')
     }
-}
+            }
