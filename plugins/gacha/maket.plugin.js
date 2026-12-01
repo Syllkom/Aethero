@@ -30,6 +30,7 @@ export default {
                 return m.reply('No eres el dueño de este personaje o no existe.')
             }
             
+            if (!Number.isSafeInteger(price) || price > 1e12) return m.reply('Precio invalido.')
             entry.price = price
             entry.forSale = true
             
@@ -66,39 +67,41 @@ export default {
 
             const price = entry.price
             const sellerId = entry.owner
+            if (!Number.isSafeInteger(price) || price <= 0) return m.reply('Este personaje no tiene un precio valido.')
+
             const { user: buyer } = await rpg.getUser(m.sender.id)
             const { user: seller } = await rpg.getUser(sellerId)
-            
+            const charData = await gacha.getById(id)
+
+            if (!entry.forSale || entry.owner !== sellerId || entry.price !== price) {
+                return m.reply('Este personaje ya no está a la venta.')
+            }
             if (buyer.money < price) {
                 return m.reply(`Fondos insuficientes.\nRequieres: ${price.toLocaleString()} Soles\nTienes: ${buyer.money.toLocaleString()} Soles`)
             }
-            
-            await m.react('wait')
-            
-            buyer.money -= price
-            seller.money += price
-            
+
             seller.inventory ||= []
             const itemIndex = seller.inventory.findIndex(i => i.id == id)
             if (itemIndex === -1) {
-                const charData = await gacha.getById(id)
-                if (charData) {
-                    buyer.inventory ||= []
-                    buyer.inventory.push({ ...charData, date: Date.now() })
-                }
-            } else {
-                const item = seller.inventory[itemIndex]
-                seller.inventory.splice(itemIndex, 1)
-                
-                buyer.inventory ||= []
-                buyer.inventory.push(item)
+                entry.forSale = false
+                entry.price = 0
+                return m.reply('✗ Este personaje ya no está en el inventario del vendedor. Se retiró del mercado.')
             }
-            
-            entry.owner = m.sender.id
+
             entry.forSale = false
             entry.price = 0
-            
-            const char = await gacha.getById(id)
+            entry.owner = m.sender.id
+
+            buyer.money -= price
+            seller.money += price
+
+            const [item] = seller.inventory.splice(itemIndex, 1)
+            buyer.inventory ||= []
+            buyer.inventory.push(item)
+
+            await m.react('wait')
+
+            const char = charData
             const imgUrl = char ? char.image : null
             
             const txtComprador = `✦ *Compra Exitosa*\n\nHas comprado a *${char ? char.name : id}* por ${price.toLocaleString()} Soles.\nNuevo saldo: ${buyer.money.toLocaleString()}`
