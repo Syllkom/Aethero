@@ -42,6 +42,16 @@ import { ModuleRegistry } from './library/modules.js'
 import { resolveMessage } from './library/message.js'
 import socketExtensions from '../library/socket.extensions.js'
 import { initSubbotManager } from './library/subbotManager.js'
+import { isOwnEcho, isStale } from './library/ownEcho.js'
+
+process.on('unhandledRejection', (reason) => {
+    console.error('[unhandledRejection]', reason?.stack || reason)
+})
+
+process.on('uncaughtException', (err) => {
+    console.error('[uncaughtException]', err?.stack || err)
+    process.exit(1)
+})
 
 await db.start()
 
@@ -123,12 +133,15 @@ async function StartBot() {
     }
 
     mainBot.events.on('messages', async (rawMessages) => {
+        const upsertType = rawMessages?.type
         rawMessages = rawMessages?.messages
         const activeSock = mainBot.sock || initialSock
         if (!rawMessages || !activeSock) return
 
         for (let rawMessage of rawMessages) {
             if (!rawMessage) continue
+            if (rawMessage.key?.fromMe && isOwnEcho(rawMessage.key.id)) continue
+            if (upsertType === 'append' && isStale(rawMessage.messageTimestamp)) continue
 
             const message = resolveMessage(rawMessage.message)
 
@@ -216,7 +229,8 @@ async function StartBot() {
                 }
             } catch (e) {
                 if (e.statusCode === 774 || e.output?.statusCode === 428) {
-                    throw new Error('Tumba la casa mami')
+                    console.error('main.js: conexion perdida (428/774), reiniciando proceso...')
+                    process.exit(1)
                 } else {
                     console.error('main.js', e)
                 }
