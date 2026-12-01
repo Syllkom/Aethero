@@ -234,6 +234,10 @@ export default {
             await m.react('error')
             return m.reply('[!] Solo puedes vincular tu propio numero.')
         }
+        if (!isStaff && !verified && saved && targetNumber !== saved) {
+            await m.react('error')
+            return m.reply('[!] Solo puedes vincular el numero que usaste antes. Usa *.subbot stop* si quieres cambiarlo.')
+        }
 
         const settings = cfg()
 
@@ -361,5 +365,5 @@ export default {
             await m.reply(`[!] Error al iniciar el Sub-Bot: ${err.message}`)
         }
     }
-            }
+        }
         
