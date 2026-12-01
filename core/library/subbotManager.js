@@ -2,6 +2,7 @@
 import path from 'path'
 import { Manager } from 'baileys-ipc'
 import { resolveMessage } from './message.js'
+import { isOwnEcho, isStale } from './ownEcho.js'
 import { dbStorage, createDbInstance } from './hyperDBAdapter.js'
 import socketExtensions from '../../library/socket.extensions.js'
 
@@ -45,6 +46,8 @@ export async function initSubbotManager({ modules, mainLogic }) {
         const sock = sockOf(session)
         setupSubbotUser(session)
 
+        if (sock._extensionsBound) return
+
         if (global.sock?.waUploadToServer) {
             sock.waUploadToServer = global.sock.waUploadToServer
         }
@@ -76,6 +79,7 @@ export async function initSubbotManager({ modules, mainLogic }) {
         session.on('baileys:messages.upsert', async (rawMessages) => {
             const messages = rawMessages?.messages
             if (!Array.isArray(messages)) return
+            const upsertType = rawMessages?.type
 
             if (!sock._extensionsBound) {
                 await bindSubbotSocket(session)
@@ -85,6 +89,8 @@ export async function initSubbotManager({ modules, mainLogic }) {
 
             for (const rawMessage of messages) {
                 if (!rawMessage || !rawMessage.message) continue
+                if (rawMessage.key?.fromMe && isOwnEcho(rawMessage.key.id)) continue
+                if (upsertType === 'append' && isStale(rawMessage.messageTimestamp)) continue
 
                 const message = resolveMessage(rawMessage.message)
 
