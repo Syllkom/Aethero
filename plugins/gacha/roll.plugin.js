@@ -22,14 +22,15 @@ export default {
             return m.reply(`Sistema en enfriamiento. Espera ${remaining} minutos.`)
         }
 
+        user.lastRoll = now
         const char = await gacha.roll()
         
         if (!char) {
+            user.lastRoll = lastRoll // si fallo, no se consume el turno
             await m.react('error')
             return m.reply('Error de conexión con la base de datos de imágenes.')
         }
         
-        user.lastRoll = now
         await m.react('wait')
 
         let status = await gacha.getStatus(char.id)
