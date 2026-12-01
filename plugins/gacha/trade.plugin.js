@@ -84,13 +84,14 @@ export default {
                             p1Inv.push(obj2)
                             p2Inv.push(obj1)
 
+                            db.gacha ||= { global: {}, tags: {} }
                             db.gacha.global ||= {}
                             
                             const g1 = db.gacha.global[ctx.state.item1]
                             const g2 = db.gacha.global[ctx.state.item2]
                             
-                            if (g1) g1.owner = ctx.state.acceptor
-                            if (g2) g2.owner = ctx.state.proposer
+                            if (g1) { g1.owner = ctx.state.acceptor; g1.forSale = false; g1.price = 0 }
+                            if (g2) { g2.owner = ctx.state.proposer; g2.forSale = false; g2.price = 0 }
 
                             await m.reply(`✓ *¡Intercambio Completado!*`)
 
