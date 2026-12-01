@@ -1,5 +1,5 @@
 // ./plugins/tools/get.plugin.js
-import got from 'got'
+import { safeDownload } from '../../core/library/safeUrl.js'
 import { fileTypeFromBuffer } from 'file-type'
 
 export default {
@@ -10,15 +10,14 @@ export default {
     usage: ['get ‹url›'],
     script: async (m, { sock }) => {
         const url = m.text.trim()
-        if (!url || !url.startsWith('http')) {
+        if (!url || !/^https?:\/\//i.test(url)) {
             return m.reply('Ingresa una URL valida (http/https).')
         }
 
         await m.react('wait')
         try {
-            const res = await got(url, { timeout: { request: 20000 } })
-            const buffer = res.rawBody
-            
+            const { buffer } = await safeDownload(url, { maxBytes: 25 * 1024 * 1024 })
+
             if (!buffer || buffer.length === 0) {
                 throw new Error('La URL devolvio un contenido vacio.')
             }
