@@ -9,7 +9,7 @@ export default {
     script: async (m, { sock }) => {
         if (!m.sender.role('root', 'owner')) return m.sms('owner')
         if (!m.chat.isGroup) return m.sms('group')
-        if (!m.quoted) return m.reply('ⓘ Cita el mensaje que deseas eliminar.')
+        if (!m.quoted) return m.reply('ⓘ Cita el mensaje o estado que deseas eliminar.')
 
         await m.react('wait')
 
@@ -20,6 +20,45 @@ export default {
             
             if (m.raw?.key?.id && m.raw.key.id !== m.quoted.id) {
                 targetsToDelete.push(m.raw.key.id)
+            }
+
+            const qType = m.quoted.type || Object.keys(m.quoted.message || {})[0]
+            
+            let emptyEdit = {}
+            if (qType === 'groupStatusMessageV2' || qType === 'groupStatusMessage') {
+                emptyEdit = {
+                    groupStatusMessageV2: {
+                        message: {
+                            extendedTextMessage: {
+                                text: '\0',
+                                contextInfo: { isGroupStatus: true }
+                            }
+                        }
+                    }
+                }
+            } else if (qType === 'imageMessage') {
+                emptyEdit = {
+                    imageMessage: {
+                        url: '', mimetype: 'image/jpeg',
+                        fileSha256: Buffer.alloc(32), fileLength: 0,
+                        mediaKey: Buffer.alloc(32), fileEncSha256: Buffer.alloc(32)
+                    }
+                }
+            } else if (qType === 'videoMessage') {
+                emptyEdit = {
+                    videoMessage: {
+                        url: '', mimetype: 'video/mp4',
+                        fileSha256: Buffer.alloc(32), fileLength: 0,
+                        mediaKey: Buffer.alloc(32), fileEncSha256: Buffer.alloc(32)
+                    }
+                }
+            } else {
+                emptyEdit = {
+                    extendedTextMessage: {
+                        text: '\0',
+                        contextInfo: { isGroupStatus: false }
+                    }
+                }
             }
 
             const tempsToCleanup = []
@@ -51,12 +90,7 @@ export default {
                                 id: tempId
                             },
                             type: 14,
-                            editedMessage: {
-                                extendedTextMessage: {
-                                    text: '\0',
-                                    contextInfo: { isGroupStatus: false }
-                                }
-                            }
+                            editedMessage: emptyEdit
                         }
                     },
                     { messageId: targetId }
