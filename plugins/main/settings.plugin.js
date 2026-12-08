@@ -1,5 +1,4 @@
 // ./plugins/main/settings.plugin.js
-import path from 'path'
 
 const commandLocks = new Map()
 
