@@ -81,7 +81,7 @@ export default {
             }
 
             seller.inventory ||= []
-            const itemIndex = seller.inventory.findIndex(i => i.id == id)
+            const itemIndex = seller.inventory.findIndex(i => String(i.id) === String(id))
             if (itemIndex === -1) {
                 entry.forSale = false
                 entry.price = 0

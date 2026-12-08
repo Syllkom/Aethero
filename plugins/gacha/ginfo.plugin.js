@@ -18,7 +18,6 @@ export default {
             }
 
             const { user } = await rpg.getUser(m.sender.id)
-            const db = await rpg.getDB()
             
             let totalValue = 0
             const inventory = user.inventory || []
