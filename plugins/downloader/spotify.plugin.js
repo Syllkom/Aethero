@@ -1,4 +1,12 @@
 import { spotify } from 'btch-downloader'
+import { safeDownload } from '../../core/library/safeUrl.js'
+
+const hostIn = (value, domains) => {
+    try {
+        const h = new URL(value).hostname.toLowerCase()
+        return domains.some(d => h === d || h.endsWith('.' + d))
+    } catch { return false }
+}
 
 const formatDuration = (s) => {
     const m = Math.floor(s / 60)
@@ -14,7 +22,7 @@ export default {
     usage: 'spotify ‹url›',
     async script(m, { sock }) {
         const url = m.text.trim()
-        const isValidUrl = /spotify\.com|spotify\.link/i.test(url)
+        const isValidUrl = hostIn(url, ['spotify.com', 'spotify.link'])
         
         if (!url || !isValidUrl) {
             return m.reply('Por favor, proporciona una URL válida de Spotify\nEjemplo: .spotify https://open.spotify.com/track/...')
@@ -33,9 +41,9 @@ export default {
             const track = data.result
             const format = track.formats[0]
             
-            const [audioBuffer, thumbBuffer] = await Promise.all([
-                sock.getBuffer(format.url),
-                sock.getBuffer(track.thumbnail)
+            const [{ buffer: audioBuffer }, { buffer: thumbBuffer }] = await Promise.all([
+                safeDownload(format.url, { maxBytes: 30 * 1024 * 1024, timeout: 60000 }),
+                safeDownload(track.thumbnail, { maxBytes: 5 * 1024 * 1024, timeout: 20000 })
             ])
 
             if (audioBuffer.length === 0) {

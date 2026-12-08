@@ -1,4 +1,11 @@
 // ./plugins/downloader/instagram.plugin.js
+const hostIn = (value, domains) => {
+    try {
+        const h = new URL(value).hostname.toLowerCase()
+        return domains.some(d => h === d || h.endsWith('.' + d))
+    } catch { return false }
+}
+
 export default {
     command: true, usePrefix: true,
     case: ['instagram', 'ig', 'igdl', 'reel'],
@@ -7,9 +14,9 @@ export default {
     usage: 'instagram ‹url›',
     script: async (m, { sock, scrapers }) => {
         const args = m.args || []
-        const url = args.find(a => /instagram\.com/i.test(a)) || m.text.trim()
+        const url = args.find(a => hostIn(a, ['instagram.com'])) || m.text.trim()
 
-        if (!url || !/instagram\.com/i.test(url)) {
+        if (!url || !hostIn(url, ['instagram.com'])) {
             return m.reply('ⓘ Ingresa un enlace valido de Instagram.\n\n*Uso:*\n.ig ‹url›')
         }
 

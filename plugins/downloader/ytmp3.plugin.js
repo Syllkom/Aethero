@@ -1,6 +1,14 @@
 // ./plugins/downloader/ytmp3.plugin.js
 import got from 'got'
 import yts from 'yt-search'
+import { safeDownload } from '../../core/library/safeUrl.js'
+
+const hostIn = (value, domains) => {
+    try {
+        const h = new URL(value).hostname.toLowerCase()
+        return domains.some(d => h === d || h.endsWith('.' + d))
+    } catch { return false }
+}
 
 export default {
     command: true, usePrefix: true,
@@ -15,7 +23,7 @@ export default {
         await m.react('wait')
 
         try {
-            if (!/youtu(\.be|be\.com)/i.test(input)) {
+            if (!hostIn(input, ['youtube.com', 'youtu.be', 'music.youtube.com'])) {
                 const search = await yts(input)
                 const videos = (search.videos || []).filter(v => v && v.videoId && !v.type?.includes('channel'))
                 if (!videos.length) {
@@ -35,7 +43,7 @@ export default {
 
             const { download: audioUrl, title } = body.result
 
-            const buffer = await got(audioUrl, { timeout: { request: 60000 } }).buffer()
+            const { buffer } = await safeDownload(audioUrl, { maxBytes: 30 * 1024 * 1024, timeout: 60000 })
 
             await sock.sendMessage(m.chat.id, {
                 audio: buffer,

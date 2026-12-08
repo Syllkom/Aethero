@@ -1,5 +1,12 @@
 // ./plugins/download/facebook.plugin.js
 
+const hostIn = (value, domains) => {
+    try {
+        const h = new URL(value).hostname.toLowerCase()
+        return domains.some(d => h === d || h.endsWith('.' + d))
+    } catch { return false }
+}
+
 export default {
     command: true, usePrefix: true,
     category: 'download',
@@ -8,7 +15,7 @@ export default {
     usage: ['fb ‹enlace de facebook›'],
     script: async (m, { sock, scrapers }) => {
         const url = (m.args[0] || m.text || '').trim()
-        if (!url || !/facebook\.com|fb\.watch|fb\.gg/i.test(url)) {
+        if (!url || !hostIn(url, ['facebook.com', 'fb.watch', 'fb.gg'])) {
             return m.reply('[!] Ingresa un enlace valido de Facebook.')
         }
 

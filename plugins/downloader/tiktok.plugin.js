@@ -15,6 +15,13 @@ const TIKWM_HEADERS = {
     'sec-ch-ua-platform': '"Windows"'
 }
 
+const hostIn = (value, domains) => {
+    try {
+        const h = new URL(value).hostname.toLowerCase()
+        return domains.some(d => h === d || h.endsWith('.' + d))
+    } catch { return false }
+}
+
 export default {
     command: true, usePrefix: true,
     case: ['tiktok', 'tt', 'ttdl', 'vt'],
@@ -29,14 +36,15 @@ export default {
             return m.reply('ⓘ Ingresa una URL o un término de búsqueda.\n\n*Uso:*\n.tiktok ‹url›\n.tiktok ‹búsqueda›')
         }
 
-        const isUrl = /tiktok\.com/i.test(input)
+        const TT = ['tiktok.com', 'vm.tiktok.com']
+        const isUrl = hostIn(input.split(/\s+/)[0], TT) || (m.args || []).some(a => hostIn(a, TT))
 
         await m.react('wait')
 
         try {
             if (isUrl) {
                 const isHd = args.some(a => ['hd', '-hd', '--hd'].includes(a.toLowerCase()))
-                const url = args.find(a => /tiktok\.com/i.test(a)) || input
+                const url = args.find(a => hostIn(a, TT)) || input
 
                 const response = await got('https://www.tikwm.com/api/', {
                     searchParams: { url, hd: isHd ? 1 : 0 },
