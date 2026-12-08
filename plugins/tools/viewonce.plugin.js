@@ -26,7 +26,13 @@ export default {
         
         else if (m.quoted) {
             let targetMsg = m.quoted.raw
-            if (!targetMsg || !targetMsg.message) return
+            if (!targetMsg) return
+            if (!targetMsg.message) {
+                if (targetMsg.key?.isViewOnce) {
+                    return m.reply('ⓘ WhatsApp ya no entrega el contenido de los mensajes de una sola vista a dispositivos vinculados: solo llega un marcador vacio, por lo que no se puede revelar.')
+                }
+                return
+            }
 
             const resolved = resolveMessage(targetMsg.message)
             mime = resolved.messageData?.mimetype || ''

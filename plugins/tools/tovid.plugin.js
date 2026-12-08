@@ -13,17 +13,22 @@ function runFFmpeg(ffmpegBin, args) {
     return new Promise((resolve, reject) => {
         const proc = spawn(ffmpegBin, args)
         let stderr = ''
+        const timer = setTimeout(() => {
+            proc.kill('SIGKILL')
+            reject(new Error('FFmpeg: tiempo de conversion agotado.'))
+        }, 90000)
 
         proc.stderr.on('data', (chunk) => {
             stderr += chunk.toString()
         })
 
         proc.on('close', (code) => {
+            clearTimeout(timer)
             if (code === 0) resolve(true)
             else reject(new Error(`FFmpeg (${code}): ${stderr.slice(-250)}`))
         })
 
-        proc.on('error', (err) => reject(err))
+        proc.on('error', (err) => { clearTimeout(timer); reject(err) })
     })
 }
 

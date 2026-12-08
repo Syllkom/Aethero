@@ -13,11 +13,11 @@ export default {
     description: 'Sistema de stickers personalizados.',
     category: 'tools',
     usage: [
-        'sreact save <nombre/emoji> (citando sticker)',
+        'sreact save ‹nombre/emoji› (citando sticker)',
         'sreact on / off',
         'sreact list',
         'sreact del <nombre>',
-        'sreact <nombre/emoji> (citando mensaje)'
+        'sreact ‹nombre/emoji› (citando mensaje)'
     ],
     script: async (m, { sock, db, emoji, targetKey, userKey }) => {
         if (!global.db) return m.reply('Base de datos no disponible.')
@@ -88,6 +88,8 @@ export default {
             try {
                 const buffer = await m.getQuotedMedia()
                 if (!buffer || !buffer.length) throw new Error('No se pudo descargar el sticker.')
+                if (buffer.length > 1024 * 1024) throw new Error('El sticker supera el limite de 1 MB.')
+                if (Object.keys(stickersDb).length >= 50) throw new Error('Alcanzaste el maximo de 50 stickers guardados.')
 
                 stickersDb[stickerName] = {
                     base64: buffer.toString('base64'),

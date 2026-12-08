@@ -1,6 +1,11 @@
 import fs from 'fs'
 import path from 'path'
+import crypto from 'crypto'
 import ffmpeg from 'fluent-ffmpeg'
+
+const MAX_INPUT = 50 * 1024 * 1024
+const TIMEOUT = 90000
+let busy = 0
 
 export default {
     command: true, usePrefix: true,
@@ -13,23 +18,37 @@ export default {
         await m.react('wait')
         const buffer = await m.getQuotedMedia()
         if (!buffer) return m.react('error')
+        if (buffer.length > MAX_INPUT) {
+            await m.react('error')
+            return m.reply('ⓘ El archivo supera los 50 MB.')
+        }
+        if (busy >= 2) {
+            await m.react('error')
+            return m.reply('ⓘ Hay demasiadas conversiones en curso, intenta en un momento.')
+        }
 
         const tempDir = path.join(process.cwd(), 'storage', 'temp')
         if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true })
         
-        const inputPath = path.join(tempDir, `in_${Date.now()}.mp4`)
-        const outputPath = path.join(tempDir, `out_${Date.now()}.mp3`)
+        const id = crypto.randomUUID()
+        const inputPath = path.join(tempDir, `in_${id}.mp4`)
+        const outputPath = path.join(tempDir, `out_${id}.mp3`)
         fs.writeFileSync(inputPath, buffer)
+        busy++
 
         try {
             await new Promise((resolve, reject) => {
-                ffmpeg(inputPath)
-                    .noVideo()
+                const cmd = ffmpeg(inputPath)
+                const timer = setTimeout(() => {
+                    cmd.kill('SIGKILL')
+                    reject(new Error('Tiempo de conversion agotado.'))
+                }, TIMEOUT)
+                cmd.noVideo()
                     .audioCodec('libmp3lame')
                     .audioBitrate(128)
+                    .on('end', () => { clearTimeout(timer); resolve() })
+                    .on('error', (err) => { clearTimeout(timer); reject(err) })
                     .save(outputPath)
-                    .on('end', resolve)
-                    .on('error', reject)
             })
 
             const outBuffer = fs.readFileSync(outputPath)
@@ -39,6 +58,7 @@ export default {
             await m.react('error')
             m.reply(`Error al extraer audio: ${e.message}`)
         } finally {
+            busy--
             if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath)
             if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath)
         }

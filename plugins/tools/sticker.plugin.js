@@ -118,6 +118,15 @@ export default {
                 return m.reply('ⓘ No se pudo descargar el sticker.')
             }
 
+            if (buffer.length > 1024 * 1024) {
+                await m.react('error')
+                return m.reply('ⓘ El sticker supera el limite de 1 MB.')
+            }
+            if (packList.length >= 30) {
+                await m.react('error')
+                return m.reply('ⓘ Tu pack ya tiene el maximo de 30 stickers.')
+            }
+
             const shaHex = crypto.createHash('sha256').update(buffer).digest('hex')
             if (packList.some(v => v.sha256 === shaHex)) {
                 await m.react('error')
