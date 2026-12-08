@@ -1,4 +1,7 @@
 // ./plugins/rpg/games.plugin.js
+const pptCooldown = new Map()
+const PPT_COOLDOWN = 15000
+
 export default {
     command: true, usePrefix: true,
     case: ['ppt', 'slot'],
@@ -14,6 +17,14 @@ export default {
             const userChoice = m.text.toLowerCase().trim()
             if (!choices.includes(userChoice)) return m.reply('Elige: piedra, papel o tijera.')
             
+            const last = pptCooldown.get(m.sender.id) || 0
+            const wait = PPT_COOLDOWN - (Date.now() - last)
+            if (wait > 0) return m.reply(`Espera ${Math.ceil(wait / 1000)}s para volver a jugar.`)
+            pptCooldown.set(m.sender.id, Date.now())
+            if (pptCooldown.size > 5000) {
+                for (const [k, t] of pptCooldown) if (Date.now() - t > PPT_COOLDOWN) pptCooldown.delete(k)
+            }
+
             const botChoice = choices[Math.floor(Math.random() * 3)]
             let result = 'draw'
             
@@ -27,14 +38,14 @@ export default {
 
             let txt = `Bot eligió: ${botChoice}. `
             if (result === 'win') {
-                user.exp += 700
-                txt += '¡Ganaste! +700 EXP.'
+                user.exp += 400
+                txt += '¡Ganaste! +400 EXP.'
             } else if (result === 'draw') {
-                user.exp += 350
-                txt += 'Empate. +350 EXP.'
+                user.exp += 50
+                txt += 'Empate. +50 EXP.'
             } else {
-                user.exp = Math.max(0, user.exp - 350)
-                txt += 'Perdiste. -350 EXP.'
+                user.exp = Math.max(0, user.exp - 400)
+                txt += 'Perdiste. -400 EXP.'
             }
             return m.reply(txt)
         }

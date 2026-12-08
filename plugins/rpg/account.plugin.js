@@ -3,7 +3,7 @@ import moment from 'moment-timezone'
 import got from 'got'
 import fs from 'fs'
 import path from 'path'
-import { Canvas, Image, loadImage, GlobalFonts } from '@napi-rs/canvas'
+import { Canvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
 import { parsePhoneNumberFromString } from 'libphonenumber-js'
 
 const downloadImg = async (url) => {

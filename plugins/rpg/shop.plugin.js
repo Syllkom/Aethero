@@ -1,5 +1,5 @@
 // ./plugins/rpg/shop.plugin.js
-import { Canvas, Image, loadImage, GlobalFonts, Path2D } from '@napi-rs/canvas'
+import { Canvas, GlobalFonts, Path2D } from '@napi-rs/canvas'
 import fs from 'fs'
 import path from 'path'
 import got from 'got'
