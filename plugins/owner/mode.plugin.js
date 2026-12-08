@@ -30,15 +30,22 @@ export default {
         if (!m.sender.role('root', 'owner', 'bot')) return m.sms('owner')
 
         const settings = await global.db.open('@bot_settings:' + botKey)
+        const syncGlobal = async (state) => {
+            const botConfig = await global.db.open('@bot_config')
+            botConfig.privateMode = state
+            global.config.privateMode = state
+        }
         const isPrivateCmd = ['privado', 'private'].includes(m.command)
 
         if (isPrivateCmd) {
             if (settings.privateMode) return m.reply(`[!] Este bot (+${botKey}) ya se encuentra en modo privado.`)
             settings.privateMode = true
+            await syncGlobal(true)
             await m.reply(`Modo Privado Activado (+${botKey})\n\n[!] Ahora solo los propietarios pueden utilizar los comandos de este bot.`)
         } else {
             if (!settings.privateMode) return m.reply(`[!] Este bot (+${botKey}) ya se encuentra en modo publico.`)
             settings.privateMode = false
+            await syncGlobal(false)
             await m.reply(`Modo Publico Activado (+${botKey})\n\n[!] Todos los usuarios pueden utilizar los comandos de este bot.`)
         }
 

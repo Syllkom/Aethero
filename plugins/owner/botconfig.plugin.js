@@ -40,7 +40,7 @@ export default {
 
                 if (botConfig.privateMode !== undefined) global.config.privateMode = botConfig.privateMode
                 if (botConfig.antiCall !== undefined) global.config.antiCall = botConfig.antiCall
-                if (Array.isArray(botConfig.antiCallWhitelist)) global.config.antiCallWhitelist = botConfig.antiCallWhitelist
+                if (Array.isArray(botConfig.antiCallWhitelist)) global.config.antiCallWhitelist = botConfig.antiCallWhitelist.filter(Boolean)
 
                 if (global.config.privateMode === true) {
                     const isAuthorized = m.sender.role('root', 'owner') || m.sender.roles.bot || m.bot?.fromMe || m.raw?.key?.fromMe
@@ -90,6 +90,11 @@ export default {
                 const botConfig = await global.db.open('@bot_config')
                 botConfig.privateMode = finalState
                 global.config.privateMode = finalState
+
+                const rawBotId = m.bot?.id || sock.user?.id || ''
+                const botKey = rawBotId.split('@')[0].split(':')[0].replace(/\D/g, '') || 'main'
+                const sessionSettings = await global.db.open('@bot_settings:' + botKey)
+                sessionSettings.privateMode = finalState
 
                 return m.reply(
                     finalState
