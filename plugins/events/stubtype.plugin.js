@@ -243,7 +243,6 @@ async function renderAndSendIndividual(user, isWelcome, m, sock, settings, metad
     ctx.fillText(groupName, avX + tagW, avY + avSize + 48)
 
     const rX = 355, rY = 85
-    const rightW = width - rX - 75
 
     ctx.fillStyle = A1
     ctx.fillRect(rX, rY + 8, 22, 2)
@@ -373,27 +372,23 @@ export default {
         const settings = db.settings || {}
 
         if (settings.sololatam) {
-            let userJid = ''
-            if (even === 'GROUP_MEMBERSHIP_JOIN_APPROVAL_REQUEST_NON_ADMIN_ADD') {
-                userJid = parameters[0]?.pn || parameters[0] 
-            } else if (even === 'GROUP_PARTICIPANT_ADD') {
-                userJid = parameters[0]
-            }
+            const p0 = parameters?.[0]
+            const userJid = typeof p0 === 'string' ? p0 : (p0?.phoneNumber || p0?.pn || p0?.id || '')
 
             if (userJid && typeof userJid === 'string') {
                 const number = userJid.split('@')[0]
                 const isLatam = LATAM_PREFIXES.some(prefix => number.startsWith(prefix))
 
-                if (even === 'GROUP_MEMBERSHIP_JOIN_APPROVAL_REQUEST_NON_ADMIN_ADD') {
-                    if (isLatam) {
-                        await sock.groupRequestParticipantsUpdate(m.chat.id, [userJid], 'approve')
-                    } else {
-                        await sock.groupRequestParticipantsUpdate(m.chat.id, [userJid], 'reject')
+                try {
+                    if (even === 'GROUP_MEMBERSHIP_JOIN_APPROVAL_REQUEST_NON_ADMIN_ADD') {
+                        await sock.groupRequestParticipantsUpdate(m.chat.id, [userJid], isLatam ? 'approve' : 'reject')
+                        if (!isLatam) return
+                    } else if (even === 'GROUP_PARTICIPANT_ADD' && !isLatam) {
+                        await sock.groupParticipantsUpdate(m.chat.id, [userJid], 'remove')
                         return
                     }
-                } else if (even === 'GROUP_PARTICIPANT_ADD' && !isLatam) {
-                    await sock.groupParticipantsUpdate(m.chat.id, [userJid], 'remove')
-                    return
+                } catch (err) {
+                    console.error('[SoloLatam]', err.message)
                 }
             }
         }
@@ -415,13 +410,14 @@ export default {
         q.m = m
 
         parameters.forEach(p => {
-            const u = p?.phoneNumber || p
+            const u = p?.phoneNumber || p?.id || p
             if (typeof u === 'string') q.users.add(u)
         })
 
         if (q.timer) clearTimeout(q.timer)
 
         q.timer = setTimeout(async () => {
+          try {
             const usersList = Array.from(q.users)
             const lastM = q.m
             eventQueue.delete(qKey)
@@ -453,6 +449,10 @@ export default {
                     await new Promise(resolve => setTimeout(resolve, 800))
                 }
             }
+          } catch (err) {
+            eventQueue.delete(qKey)
+            console.error('[Stubtype Welcome/Bye]', err.message)
+          }
         }, 2000)
     }
 }

@@ -1,6 +1,13 @@
 // ./plugins/events/before.antibot.plugin.js
 const groupAlerts = new Map()
 const suspects = new Map()
+const STRIKE_TTL = 10 * 60 * 1000
+
+setInterval(() => {
+    const now = Date.now()
+    for (const [k, v] of suspects) if (now - (v.last || 0) > STRIKE_TTL) suspects.delete(k)
+    for (const [k, v] of groupAlerts) if (now - v.timestamp > 60000) groupAlerts.delete(k)
+}, 60000).unref?.()
 
 export default {
     before: true,
@@ -33,11 +40,17 @@ export default {
 
             if (delay <= 2000) {
                 const suspectKey = `${m.chat.id}:${m.sender.id}`
-                let suspect = suspects.get(suspectKey) || { strikes: 0 }
+                let suspect = suspects.get(suspectKey)
+                if (!suspect || Date.now() - suspect.last > STRIKE_TTL) suspect = { strikes: 0, last: 0 }
+                suspect.last = Date.now()
 
-                const getRawType = (msg) => {
+                const getRawType = function getRawType(msg) {
                     if (!msg) return null
-                    let type = Object.keys(msg)[0]
+                    let type = Object.keys(msg).find(k => k !== 'messageContextInfo' && k !== 'senderKeyDistributionMessage') || Object.keys(msg)[0]
+                    if (type === 'ephemeralMessage' || type === 'documentWithCaptionMessage' || type === 'editedMessage') {
+                        const inner = msg[type]?.message
+                        if (inner) return getRawType(inner)
+                    }
                     if (type?.includes('viewOnce')) {
                         const inner = msg[type]?.message
                         if (inner) type = Object.keys(inner)[0]
@@ -51,7 +64,7 @@ export default {
                     'contactsArrayMessage', 'locationMessage', 'liveLocationMessage', 
                     'pollCreationMessage', 'pollUpdateMessage', 'reactionMessage'
                 ]
-                const ignoreTypes = ['protocolMessage', 'senderKeyDistributionMessage']
+                const ignoreTypes = ['protocolMessage', 'senderKeyDistributionMessage', 'messageContextInfo', 'keepInChatMessage', 'pinInChatMessage', 'editedMessage']
                 const isAutomatedMsg = rawType && !humanTypes.includes(rawType) && !ignoreTypes.includes(rawType)
 
                 if (isAutomatedMsg) suspect.strikes = 3

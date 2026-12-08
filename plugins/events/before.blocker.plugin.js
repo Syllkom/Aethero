@@ -2,15 +2,25 @@
 export default {
     before: true,
     priority: 3,
-    script: async (m, { control }) => {
-        if (!m.isCmd || !m.plugin) return
+    script: async (m, { control, modules }) => {
+        const body = (m.content?.text || '').trim()
+        if (!body) return
+
+        const prefixes = global.config?.prefixes
+        const hasPrefix = Boolean(prefixes && prefixes.includes(body[0]))
+        const word = (hasPrefix ? body.slice(1) : body).trim().split(/\s+/)[0]?.toLowerCase()
+        if (!word) return
+
+        const found = await modules.getFolder('plugins').query({ case: word, usePrefix: hasPrefix, command: true })
+        const plugin = found?.[0]
+        if (!plugin) return
 
         const dbTarget = await m.chat.db()
         const disabledCats = dbTarget?.settings?.disabledCats || []
 
         if (disabledCats.length === 0) return
 
-        const p = m.plugin
+        const p = plugin
         const targetCats = new Set()
 
         if (p.category) {
