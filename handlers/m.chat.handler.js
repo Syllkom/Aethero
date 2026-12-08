@@ -114,19 +114,24 @@ export default {
         if (this.chat.isGroup) {
             await this.chat.metaData()
 
+            const normId = (j) => String(j || '').split('@')[0].split(':')[0]
+            const toGroupId = (user) => {
+                const n = normId(user)
+                const p = this.chat.participants.find(p => [p.id, p.jid, p.lid, p.phoneNumber].some(v => v && normId(v) === n))
+                return p?.id || user
+            }
+            const updateParticipant = async (user, action) => {
+                try {
+                    const target = action === 'add' ? user : toGroupId(user)
+                    return await sock.groupParticipantsUpdate(this.chat.id, [target], action)
+                } catch { return null }
+            }
+
             Object.assign(this.chat, {
-                add: async (user) => {
-                    try { return await sock.groupParticipantsUpdate(this.chat.id, [user], 'add') } catch { return null }
-                },
-                remove: async (user) => {
-                    try { return await sock.groupParticipantsUpdate(this.chat.id, [user], 'remove') } catch { return null }
-                },
-                promote: async (user) => {
-                    try { return await sock.groupParticipantsUpdate(this.chat.id, [user], 'promote') } catch { return null }
-                },
-                demote: async (user) => {
-                    try { return await sock.groupParticipantsUpdate(this.chat.id, [user], 'demote') } catch { return null }
-                },
+                add: (user) => updateParticipant(user, 'add'),
+                remove: (user) => updateParticipant(user, 'remove'),
+                promote: (user) => updateParticipant(user, 'promote'),
+                demote: (user) => updateParticipant(user, 'demote'),
                 getPhoto: async (type = 'image', id) => {
                     try {
                         return await sock.profilePictureUrl(id ?? this.chat.id, type)
