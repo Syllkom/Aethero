@@ -66,18 +66,36 @@ export default {
         const participants = metadata.participants.map(p => p.id)
         const admins = metadata.participants.filter(p => p.admin).map(p => p.id)
 
+        const keysOf = (p) => [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean)
+        const botNum = String(m.bot?.id || '').split('@')[0].split(':')[0]
+
         const ghosts = []
         const actives = []
+        const protectedIds = new Set()
+        let tracked = 0
+        const allUsers = await global.db.open('@users').catch(() => ({}))
 
-        participants.forEach(id => {
-            const data = usersDB[id]
-            const msgCount = data?.messages || 0
-            if (msgCount === 0 && id !== m.bot.id) {
-                ghosts.push(id)
-            } else if (msgCount > 0) {
-                actives.push({ id, count: msgCount })
+        for (const p of metadata.participants) {
+            const keys = keysOf(p)
+            const dataKey = keys.find(k => usersDB[k])
+            const msgCount = dataKey ? (usersDB[dataKey].messages || 0) : 0
+            if (dataKey) tracked++
+
+            const isBot = keys.some(k => String(k).split('@')[0].split(':')[0] === botNum)
+            let isStaff = false
+            for (const k of keys) {
+                const num = String(k).split('@')[0].split(':')[0]
+                const r = allUsers[k]?.roles
+                const cfg = global.config?.userRoles?.[k] || global.config?.userRoles?.[num]
+                if (r?.root || r?.owner || cfg?.root || cfg?.owner) { isStaff = true; break }
             }
-        })
+            if (isBot || isStaff) protectedIds.add(p.id)
+
+            if (msgCount === 0 && !isBot) ghosts.push(p.id)
+            else if (msgCount > 0) actives.push({ id: p.id, count: msgCount })
+        }
+
+        const coverage = participants.length ? tracked / participants.length : 0
 
         if (subCmd !== 'kick') {
             actives.sort((a, b) => b.count - a.count)
@@ -96,7 +114,7 @@ export default {
                         `ⓘ *Top Activos:*\n${top3 || 'Nadie ha hablado aún.'}\n\n` +
                         `▢ *Lista de Fantasmas:*\n${ghostPreview || '¡Nadie! Felicidades.'}${moreGhosts}\n\n` +
                         `> Usa *.ghosts info @user* para detalles.\n` +
-                        `> Usa *.ghosts kick* para eliminar inactivos.`
+                        `> Usa *.ghosts kick* para eliminar inactivos (pide confirmacion).`
 
             return sock.sendMessage(m.chat.id, { 
                 text: txt, 
@@ -108,10 +126,18 @@ export default {
             if (!m.sender.role('admin', 'owner')) return m.reply('ⓘ Solo admins pueden iniciar la purga.')
             if (!m.bot.roles.admin) return m.reply('ⓘ Necesito ser Admin para eliminar gente.')
 
-            const targets = ghosts.filter(id => !admins.includes(id))
+            const targets = ghosts.filter(id => !admins.includes(id) && !protectedIds.has(id))
 
             if (targets.length === 0) return m.reply('No hay fantasmas eliminables (los inactivos son admins o ya se fueron).')
-            
+
+            if (coverage < 0.3) {
+                return m.reply(`ⓘ Purga bloqueada: solo hay registro de actividad del ${(coverage * 100).toFixed(0)}% de los miembros (minimo 30%).\nDeja que el bot registre mas mensajes antes de usar esto.`)
+            }
+
+            if (m.args[1]?.toLowerCase() !== 'confirm') {
+                return m.reply(`ⓘ Se eliminarian *${targets.length}* de ${participants.length} miembros sin actividad.\nPara continuar usa: *.ghosts kick confirm*`)
+            }
+
             await m.reply(`ⓘ *Purga Iniciada*\nObjetivos: ${targets.length} usuarios.\n\n_Conservando administradores inactivos por seguridad..._`)
 
             const res = await processBatch(targets, async (id) => {
