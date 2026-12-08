@@ -31,6 +31,13 @@ async function getPinterestLogoBuffer() {
     return cachedPinLogo
 }
 
+const hostIn = (value, domains) => {
+    try {
+        const h = new URL(value).hostname.toLowerCase()
+        return domains.some(d => h === d || h.endsWith('.' + d))
+    } catch { return false }
+}
+
 export default {
     command: true, usePrefix: true,
     case: ['pinterest', 'pin', 'pindl', 'pinsearch'],
@@ -64,7 +71,7 @@ export default {
                 return m.reply('ⓘ El módulo de Pinterest no está disponible en scrapers.')
             }
 
-            const isUrl = /pinterest\.com|pin\.it/i.test(rawInput)
+            const isUrl = hostIn(rawInput.split(/\s+/)[0], ['pinterest.com', 'pin.it'])
 
             if (isUrl) {
                 const dl = await pinScraper.download(rawInput)

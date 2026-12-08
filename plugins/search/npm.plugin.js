@@ -1,5 +1,6 @@
 // ./plugins/search/npm.plugin.js
 import got from 'got'
+import { safeDownload } from '../../core/library/safeUrl.js'
 import { Canvas, Path2D } from '@napi-rs/canvas'
 
 let cachedNpmLogo = null
@@ -56,9 +57,13 @@ export default {
                 return m.reply('ⓘ No se encontró el enlace tarball de descarga para este paquete.')
             }
 
-            const buffer = await got(tarballUrl, {
-                timeout: { request: 30000 }
-            }).buffer()
+            let buffer
+            try {
+                ({ buffer } = await safeDownload(tarballUrl, { maxBytes: 30 * 1024 * 1024, timeout: 30000 }))
+            } catch (err) {
+                await m.react('error')
+                return m.reply(`ⓘ No se pudo descargar el paquete: ${err.message}`)
+            }
 
             const caption = [
                 '╭○ *Descarga de NPM*',
