@@ -22,8 +22,8 @@ export default {
                         return
                     }
 
-                    const chatIndex = await global.db.open('@history/' + chatJid)
-                    const msgCount = Object.keys(chatIndex || {}).filter(k => !k.endsWith('_alt')).length
+                    const userHist = await global.db.open('@history/' + chatJid + '/' + chatJid)
+                    const msgCount = (userHist?.data || []).filter(x => x?.key && !x.key.fromMe).length
 
                     if (msgCount > 1) {
                         antiPrivateDB[chatJid] = { allowed: true, date: Date.now() }
