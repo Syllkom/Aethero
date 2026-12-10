@@ -12,28 +12,44 @@ import { safeDownload } from '../../core/library/safeUrl.js'
 const baileys = { ...baileysNs, ...(baileysNs.default || {}) }
 const Writer = pb.Writer || pb.default?.Writer
 const proto = baileys.proto || baileys.WAProto
+const HAS_NATIVE_PROTO = Boolean(proto?.Message?.ChatThemeSetting)
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const COOLDOWN_MS = 8000
 const cooldowns = (global.__themeCooldowns ||= new Map())
 
+const FULL = ['Royal-Blue', 'Pearl-Indigo', 'Dark-Cerulean', 'Tyrian-Purple', 'Dune-Mono', 'Sunset-Orange', 'Charcoal-Green',
+    'Merino-Teal', 'Persian-Plum', 'Brown', 'Cream', 'Emerald', 'Lemon', 'Lime', 'Pink', 'Red', 'Sunrise-Orange', 'Warm-Yellow']
+const SCHEMES = new Set([
+    'Default@Minimal', 'Default-Blue@Minimal', 'Default-Blue@Tonal@Minimal', 'Sky-Blue@Minimal', 'Sky-Blue@Tonal@Minimal',
+    'Default-Mono@Minimal', 'Default-Mono@Tonal@Minimal', 'WhatsApp-Green', 'WhatsApp-Green@Minimal',
+    ...FULL.flatMap(n => [n, `${n}@Tonal`, `${n}@Minimal`, `${n}@Tonal@Minimal`])
+])
+
 const COLOR_PRESETS = {
     rosa: { hex: 'ff69b4', scheme: 'Pink@Tonal' },
     azul: { hex: '1e90ff', scheme: 'Royal-Blue@Tonal' },
-    morado: { hex: '9b59b6', scheme: 'Amethyst@Tonal' },
-    negro: { hex: '121212', scheme: 'Dark@Tonal' },
+    celeste: { hex: '87ceeb', scheme: 'Sky-Blue@Minimal' },
+    morado: { hex: '9b59b6', scheme: 'Tyrian-Purple@Tonal' },
+    negro: { hex: '121212', scheme: 'Default-Mono@Tonal@Minimal' },
     verde: { hex: '2ecc71', scheme: 'Emerald@Tonal' },
-    rojo: { hex: 'e74c3c', scheme: 'Crimson@Tonal' },
-    amarillo: { hex: 'f1c40f', scheme: 'Amber@Tonal' },
-    naranja: { hex: 'e67e22', scheme: 'Amber@Tonal' },
-    blanco: { hex: 'f5f6fa', scheme: 'Light@Tonal' }
+    rojo: { hex: 'e74c3c', scheme: 'Red@Tonal' },
+    amarillo: { hex: 'f1c40f', scheme: 'Warm-Yellow@Tonal' },
+    naranja: { hex: 'e67e22', scheme: 'Sunset-Orange@Tonal' },
+    marron: { hex: '8d6e63', scheme: 'Brown@Tonal' },
+    crema: { hex: 'f5e6c8', scheme: 'Cream@Tonal' },
+    blanco: { hex: 'f5f6fa', scheme: 'Default-Mono@Minimal' }
 }
 const PRESET_ALIASES = {
     pink: 'rosa', blue: 'azul', purple: 'morado', black: 'negro', green: 'verde',
-    red: 'rojo', yellow: 'amarillo', orange: 'naranja', white: 'blanco'
+    red: 'rojo', yellow: 'amarillo', orange: 'naranja', white: 'blanco', brown: 'marron', cream: 'crema', 'sky': 'celeste'
 }
-
+const ANIMATED = { gradient: 'gradient', iridescent: 'iridescent', aurora: 'aurora', lavalamp: 'lavaLamp' }
 const RESET_WORDS = new Set(['reset', 'restablecer', 'quitar', 'default', 'clear', 'restore'])
+
+
+const SCHEME_RE = { test: (v) => SCHEMES.has(v) }
+const STOCK_RE = /^wallpaper_[a-z0-9_]+$/i
 
 const isImageMedia = (msg) => {
     if (!msg?.content?.media) return false
@@ -58,6 +74,7 @@ const normalizeImage = async (buffer) => {
         return buffer
     }
 }
+
 
 const encryptChatWallpaper = (imgBuf) => {
     const mediaKey = crypto.randomBytes(32)
@@ -117,7 +134,7 @@ const uploadWallpaper = async (sock, imgBuf) => {
 
     const directPath = await uploadDirectWallpaperMms(sock, encFile, fileEncSha256)
     if (directPath) return { directPath, mediaKey, fileEncSha256, fileSha256 }
-
+    
     const tmpDir = path.resolve('./storage/temp')
     await fs.mkdir(tmpDir, { recursive: true })
     const tmpFile = path.join(tmpDir, `wp_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.enc`)
@@ -134,12 +151,10 @@ const uploadWallpaper = async (sock, imgBuf) => {
     }
 }
 
-const encodeChatThemePayload = (themeObj) => {
-    const ChatThemeSetting = proto?.Message?.ChatThemeSetting
-    if (ChatThemeSetting?.encode) {
-        return ChatThemeSetting.encode(ChatThemeSetting.create(themeObj)).finish()
+const encodeChatThemePayloadManual = (themeObj) => {
+    if (themeObj.stockImage || themeObj.animatedWallpaper) {
+        throw new Error('Tu version de Baileys no soporta fondos de stock ni animados. Actualiza a @whiskeysockets/baileys 7.1.1 o superior.')
     }
-
     const w = Writer.create().uint32(8).int64(themeObj.settingTimestampMs || Date.now())
     if (themeObj.clearTheme) w.uint32(16).bool(true)
     if (themeObj.colorSchemeId) w.uint32(26).string(themeObj.colorSchemeId)
@@ -161,11 +176,16 @@ const encodeChatThemePayload = (themeObj) => {
             .uint32(45).float(dimLevel)
             .ldelim()
     }
-    return w.finish()
+    const themeBytes = w.finish()
+    return Writer.create().uint32(98).fork().uint32(16).int32(34).uint32(242).bytes(themeBytes).ldelim().finish()
 }
 
-const wrapThemeMessage = (themeBytes) =>
-    Writer.create().uint32(98).fork().uint32(16).int32(34).uint32(242).bytes(themeBytes).ldelim().finish()
+const encodeThemeMessage = (setting) => {
+    if (HAS_NATIVE_PROTO) {
+        return proto.Message.encode({ protocolMessage: { type: 34, chatThemeSetting: setting } }).finish()
+    }
+    return encodeChatThemePayloadManual(setting)
+}
 
 const parseColor = (q) => {
     const clean = q.replace(/^#/, '')
@@ -174,16 +194,45 @@ const parseColor = (q) => {
     return null
 }
 
+const argb = (hex) => (0xff000000 | parseInt(hex, 16)) >>> 0
+
+const darken = (hex, f = 0.45) => {
+    const n = parseInt(hex, 16)
+    const c = (v) => Math.max(0, Math.min(255, Math.round(v * f)))
+    return ((c((n >> 16) & 255) << 16) | (c((n >> 8) & 255) << 8) | c(n & 255)).toString(16).padStart(6, '0')
+}
+
+const resolvePreset = (word) => {
+    const key = PRESET_ALIASES[word?.toLowerCase()] || word?.toLowerCase()
+    return COLOR_PRESETS[key] ? { key, ...COLOR_PRESETS[key] } : null
+}
+
+const parseArgs = (q) => {
+    let text = q
+    let dimLevel
+    const dim = text.match(/\b(?:dim|oscuridad)\s*[:=]?\s*(\d{1,3})\s*%?/i)
+    if (dim) {
+        dimLevel = Math.min(100, Number(dim[1])) / 100
+        text = text.replace(dim[0], ' ')
+    }
+    return { dimLevel, tokens: text.trim().split(/\s+/).filter(Boolean) }
+}
+
 const HELP = (p) => [
     '╭○ *Tema del grupo*',
-    '╵ Cambia el tema y fondo del chat para todos.',
+    '╵ Cambia el tema, el fondo y las burbujas del chat para todos.',
     '╵',
-    `╵ ${p}tema #ff69b4  ›  color hex`,
-    `╵ ${p}tema rosa  ›  color predefinido`,
+    `╵ ${p}tema #ff69b4  ›  color liso (hex)`,
+    `╵ ${p}tema rosa  ›  color predefinido (con burbujas)`,
     `╵ ${p}tema ‹foto›  ›  responde o envía una imagen`,
+    `╵ ${p}tema ‹foto› rosa  ›  imagen + burbujas de ese color`,
     `╵ ${p}tema ‹url›  ›  imagen desde un enlace`,
+    `╵ ${p}tema animado aurora  ›  gradient, iridescent, aurora, lavaLamp`,
+    `╵ ${p}tema stock wallpaper_xxx  ›  fondo de stock por ID`,
+    `╵ ${p}tema esquema Sunset-Orange  ›  solo burbujas/colores`,
     `╵ ${p}tema reset  ›  restablecer`,
     '╵',
+    `╵ Extra: agrega *dim 40* para oscurecer el fondo (0-100).`,
     `╵ Colores: ${Object.keys(COLOR_PRESETS).join(', ')}`,
     '╰╶╴──────╶╴─╶╴◯'
 ].join('\n')
@@ -192,15 +241,15 @@ export default {
     command: true, usePrefix: true,
     case: ['tema', 'theme', 'settheme', 'temagc', 'fondo', 'wallpaper'],
     category: 'group',
-    description: 'Cambia el tema y el fondo del chat del grupo para todos los miembros.',
-    usage: ['tema ‹#hex / color›', 'tema ‹foto o url›', 'tema reset'],
+    description: 'Cambia el tema, fondo y burbujas del chat del grupo para todos los miembros.',
+    usage: ['tema ‹#hex / color›', 'tema ‹foto o url› [color]', 'tema animado ‹nombre›', 'tema stock ‹id›', 'tema esquema ‹id›', 'tema reset'],
     script: async (m, { sock }) => {
         if (!m.chat.isGroup) return m.sms('group')
         if (!(m.sender.isAdmin || m.sender.role('owner', 'root', 'bot'))) return m.sms('admin')
 
         const q = (m.text || '').trim()
         const source = pickMediaSource(m)
-        const urlMatch = q.match(/^(https?:\/\/\S+)$/i)
+        const urlMatch = q.match(/(https?:\/\/\S+)/i)
 
         if (!q && !source) return m.reply(HELP('.'))
 
@@ -210,20 +259,34 @@ export default {
 
         await m.react('wait')
         try {
-            const themePayload = { settingTimestampMs: Date.now() }
-            const key = PRESET_ALIASES[q.toLowerCase()] || q.toLowerCase()
-            const preset = COLOR_PRESETS[key]
-            const hex = preset?.hex || parseColor(q)
+            const { dimLevel, tokens: rawTokens } = parseArgs(urlMatch ? q.replace(urlMatch[1], ' ') : q)
+            const tokens = rawTokens
+            const first = (tokens[0] || '').toLowerCase()
+            const setting = { settingTimestampMs: Date.now() }
             let label
 
-            if (RESET_WORDS.has(q.toLowerCase())) {
-                themePayload.clearTheme = true
+            if (RESET_WORDS.has(first)) {
+                setting.clearTheme = true
                 label = 'tema predeterminado'
-            } else if (hex) {
-                const argb = (0xff000000 | parseInt(hex, 16)) >>> 0
-                themePayload.solidColor = { backgroundLightArgb: argb, backgroundDarkArgb: argb, isDoodleEnabled: true }
-                if (preset?.scheme) themePayload.colorSchemeId = preset.scheme
-                label = preset ? `${key} (#${hex.toUpperCase()})` : `#${hex.toUpperCase()}`
+            } else if (first === 'animado' || first === 'animated') {
+                const id = ANIMATED[(tokens[1] || '').toLowerCase()]
+                if (!id) throw new Error(`Elige un fondo animado: ${Object.values(ANIMATED).join(', ')}.`)
+                setting.animatedWallpaper = { animatedWallpaperId: id, dimLevel: dimLevel ?? 0 }
+                const scheme = tokens[2] && (resolvePreset(tokens[2])?.scheme || (SCHEME_RE.test(tokens[2]) ? tokens[2] : null))
+                if (scheme) setting.colorSchemeId = scheme
+                label = `fondo animado ${id}`
+            } else if (first === 'stock') {
+                const id = tokens[1]
+                if (!id || !STOCK_RE.test(id)) throw new Error('Indica un ID de stock valido, por ejemplo: wallpaper_joshua_tree_moon_001.')
+                setting.stockImage = { stockImageId: id, dimLevel: dimLevel ?? 0 }
+                const scheme = tokens[2] && (resolvePreset(tokens[2])?.scheme || (SCHEME_RE.test(tokens[2]) ? tokens[2] : null))
+                if (scheme) setting.colorSchemeId = scheme
+                label = `fondo de stock ${id}`
+            } else if (first === 'esquema' || first === 'scheme') {
+                const scheme = resolvePreset(tokens[1])?.scheme || tokens[1]
+                if (!scheme || !SCHEME_RE.test(scheme)) throw new Error('Esquema no valido. Ejemplos: Sunset-Orange, Pink@Tonal, Default-Mono@Minimal, Emerald@Tonal@Minimal.')
+                setting.colorSchemeId = scheme
+                label = `esquema ${scheme}`
             } else if (source || urlMatch) {
                 let raw
                 if (source) {
@@ -236,15 +299,32 @@ export default {
 
                 const img = await normalizeImage(raw)
                 const up = await uploadWallpaper(sock, img)
-                themePayload.customImage = { ...up, dimLevel: 0 }
-                label = source ? 'fondo con imagen' : 'fondo desde enlace'
+                setting.customImage = { ...up, dimLevel: dimLevel ?? 0 }
+
+                // Un color/esquema junto a la imagen define las burbujas
+                const word = tokens[0]
+                const preset = word && resolvePreset(word)
+                if (preset) setting.colorSchemeId = preset.scheme
+                else if (word && SCHEME_RE.test(word) && /[A-Z@-]/.test(word)) setting.colorSchemeId = word
+                label = (source ? 'fondo con imagen' : 'fondo desde enlace') + (setting.colorSchemeId ? ` + burbujas ${setting.colorSchemeId}` : '')
             } else {
-                cooldowns.delete(m.chat.id)
-                await m.react('error')
-                return m.reply(`ⓘ Formato no reconocido.\n\n${HELP('.')}`)
+                const preset = resolvePreset(first)
+                const hex = preset?.hex || parseColor(first)
+                if (!hex) {
+                    cooldowns.delete(m.chat.id)
+                    await m.react('error')
+                    return m.reply(`ⓘ Formato no reconocido.\n\n${HELP('.')}`)
+                }
+                setting.solidColor = {
+                    backgroundLightArgb: argb(hex),
+                    backgroundDarkArgb: argb(preset ? hex : darken(hex)),
+                    isDoodleEnabled: true
+                }
+                if (preset?.scheme) setting.colorSchemeId = preset.scheme
+                label = preset ? `${preset.key} (#${hex.toUpperCase()})` : `#${hex.toUpperCase()}`
             }
 
-            const msg = wrapThemeMessage(encodeChatThemePayload(themePayload))
+            const msg = encodeThemeMessage(setting)
 
             const me = sock.user || sock.authState?.creds?.me || {}
             const meta = await m.chat.metaData?.().catch(() => null)
@@ -282,4 +362,5 @@ export default {
             return m.reply(`ⓘ No se pudo cambiar el tema.\n_${e.message || e}_`)
         }
     }
-          }
+}
+  
