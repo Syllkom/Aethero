@@ -11,6 +11,8 @@ import { buildLocationMenu, buildInteractiveMenu, buildCards, buildMediaMenu, bu
 import { buildFakeOrder, buildFakePayment, buildFakeInvoice, buildFakeLink, buildFakeCatalog } from './builders/fakeContext.builder.js'
 import { sendStickerPack } from './builders/stickerPack.builder.js'
 import { AIRich, Toolkit as MessageToolkit } from './builders/aiRich.builder.js'
+import { AIMuse } from './builders/aiMuse.builder.js'
+import { proto } from '@whiskeysockets/baileys'
 import { buildRichLink } from './builders/richLink.builder.js'
 import { buildAudioSticker } from './builders/audioSticker.builder.js'
 
@@ -324,8 +326,11 @@ export default async function (sock) {
                 const { message, nodes } = await buildAudioSticker(sock, jid, content.audioSticker)
                 return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
             }
-            if (content instanceof AIRich) {
+            if (content instanceof AIRich || content instanceof AIMuse) {
                 return await content.send(jid, options)
+            }
+            if (content.aiMuse) {
+                return await content.aiMuse.send(jid, options)
             }
             if (content.aiRich) {
                 return await content.aiRich.send(jid, options)
@@ -358,7 +363,29 @@ export default async function (sock) {
                 super(sock, opts)
             }
         }
+        sock.AIMuse = class extends AIMuse {
+            constructor(opts) {
+                super(sock, opts)
+            }
+        }
         sock.MessageToolkit = MessageToolkit
+
+        sock.setMemberLabel = async (jid, label = '', { showAdminBadge = true, timestamp } = {}) => {
+            if (!jid || !jid.endsWith('@g.us')) throw new Error('setMemberLabel: se requiere el JID de un grupo')
+            label = String(label ?? '').trim()
+            const badgeSupported = Boolean(proto?.MemberLabel?.fromObject?.({ showAdminBadge: true })?.showAdminBadge)
+            const sent = await sock.relayMessage(jid, {
+                protocolMessage: {
+                    type: 30,
+                    memberLabel: {
+                        label,
+                        labelTimestamp: timestamp ?? Math.floor(Date.now() / 1000),
+                        showAdminBadge: Boolean(showAdminBadge)
+                    }
+                }
+            }, {})
+            return { sent, badgeSupported }
+        }
 
         sock.setReplyHandler = async (message, options = {}, expiresIn = 1000 * 60 * 15) => {
             if (!message?.key?.id) throw new Error('sock.setReplyHandler: key.id required')
@@ -410,4 +437,4 @@ export default async function (sock) {
         console.error('SocketExtensions Error:', e)
     }
     return sock
-                    }
+        }
