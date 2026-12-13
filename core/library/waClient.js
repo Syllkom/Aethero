@@ -117,6 +117,7 @@ async function StartBot(object) {
         pino({ level: 'fatal' }).child({ level: 'fatal' })
     )
 
+    // Cache de metadata de grupos: evita que cada envio a un grupo consulte a WhatsApp.
     const groupCache = new GroupCache()
 
     const sockConfig = {
@@ -132,6 +133,10 @@ async function StartBot(object) {
 
     if (object.connectType === 'qr-code') {
         sockConfig.browser = Browsers.macOS('Desktop')
+    }
+
+    if (String(global.config?.platform || '').toLowerCase() === 'android') {
+        sockConfig.browser = ['Android', 'Chrome', '14.0.0']
     }
 
     const sock = makeWASocket(sockConfig)
@@ -334,4 +339,4 @@ export class MakeClient {
         await this.stop()
         return true
     }
-                    }
+               }
