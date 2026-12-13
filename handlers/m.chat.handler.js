@@ -1,6 +1,5 @@
 // ./handlers/m.chat.handler.js
-const groupMetaCache = new Map()
-const GROUP_CACHE_TTL = 1000 * 60 * 5 // 5 minutos de cache en memoria
+import { getGroupCache } from '../core/library/groupCache.js'
 
 export default {
     enabled: true,
@@ -29,32 +28,40 @@ export default {
                 if (!this.isGroup) return null
                 if (m.__groupMetaData) return m.__groupMetaData
 
-                const cached = groupMetaCache.get(this.id)
-                if (cached && (Date.now() - cached.time < GROUP_CACHE_TTL)) {
+                const id = this.id
+                const cache = getGroupCache(sock)
+
+                const loadMeta = async () => {
+                    let res = null
+                    if (typeof sock?.groupMetadata === 'function') {
+                        res = await sock.groupMetadata(id).catch(() => null)
+                    }
+                    if (!res && typeof global.sock?.groupMetadata === 'function') {
+                        res = await global.sock.groupMetadata(id).catch(() => null)
+                    }
+                    if (!res || !res.participants?.length) return null
+
+                    cache.set(id, res)
+                    if (global.db) {
+                        try {
+                            const chatDB = await global.db.open('@chat:' + id)
+                            chatDB.savedMetadata = res
+                        } catch {}
+                    }
+                    return res
+                }
+
+                const cached = cache.get(id)
+                if (cached) {
+                    if (!cached.fresh) cache.load(id, loadMeta).catch(() => {})
                     m.__groupMetaData = cached.data
                     return m.__groupMetaData
                 }
 
                 try {
-                    let res = null
-                    if (typeof sock?.groupMetadata === 'function') {
-                        res = await sock.groupMetadata(this.id).catch(() => null)
-                    }
-                    if (!res && typeof global.sock?.groupMetadata === 'function') {
-                        res = await global.sock.groupMetadata(this.id).catch(() => null)
-                    }
-
-                    if (res && res.participants?.length) {
-                        groupMetaCache.set(this.id, { data: res, time: Date.now() })
+                    const res = await cache.load(id, loadMeta)
+                    if (res) {
                         m.__groupMetaData = res
-
-                        if (global.db) {
-                            try {
-                                const chatDB = await global.db.open('@chat:' + this.id)
-                                chatDB.savedMetadata = res
-                            } catch {}
-                        }
-
                         return m.__groupMetaData
                     }
                 } catch {}
@@ -69,7 +76,7 @@ export default {
                     } catch {}
                 }
 
-                m.__groupMetaData = cached?.data || null
+                m.__groupMetaData = null
                 return m.__groupMetaData
             },
 
