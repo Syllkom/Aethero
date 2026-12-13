@@ -60,6 +60,12 @@ export class AIMuse extends AIRich {
         return this
     }
 
+    addCode(language, code, options) {
+        super.addCode(language, code, options)
+        this._displayParts.push('```' + language + '\n' + code + '\n```')
+        return this
+    }
+
     attach(media, { type = 'document', mimetype, filename, title, alt } = {}) {
         if (!KINDS[type]) throw new TypeError(`Tipo de media no soportado: ${type}`)
         if (!media) throw new Error('Media requerida')
@@ -142,9 +148,8 @@ export class AIMuse extends AIRich {
 
         const sections = [...(await Toolkit.waitAllPromises(this._sections))]
         let submessages = includesSubmessages ? [...(await Toolkit.waitAllPromises(this._submessages))] : []
-        if (submessages.some((s) => s?.messageType === 2)) {
-            const rest = submessages.filter((s) => s?.messageType !== 2)
-            submessages = files.length ? rest : [{ messageType: 2, messageText: 'Response' }, ...rest]
+        if (includesSubmessages && submessages.length) {
+            submessages = files.length ? [] : [{ messageType: 2, messageText: 'Response' }]
         }
 
         for (const f of files) {
@@ -272,4 +277,4 @@ export class AIMuse extends AIRich {
         this._lastMessageKey = msg.key
         return msg
     }
-  }
+}
