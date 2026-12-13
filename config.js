@@ -30,6 +30,7 @@ global.font = {
 
 global.config = {
     name: "Aethero",
+    platform: 'android',
     prefixes: ".¿?¡!#%&/,~@",
     saveHistory: true,
     autoRead: false,
