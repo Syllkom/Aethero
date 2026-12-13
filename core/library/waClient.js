@@ -9,6 +9,7 @@ import {
 
 import { EventEmitter } from 'events'
 import makeWASocket from '@whiskeysockets/baileys'
+import { GroupCache, registerGroupCache } from './groupCache.js'
 import qrTerminal from 'qrcode-terminal'
 import { Boom } from '@hapi/boom'
 import { randomBytes } from 'crypto'
@@ -77,7 +78,13 @@ async function saveMessageToHistory(sock, rawMsg) {
             userHist.data[idx] = rawMsg
         } else {
             userHist.data.push(rawMsg)
-            if (userHist.data.length > 500) userHist.data.shift()
+            if (userHist.data.length > 500) {
+                const old = userHist.data.shift()
+                if (old?.key?.id) {
+                    delete chatIndex[old.key.id]
+                    delete chatIndex[old.key.id + '_alt']
+                }
+            }
         }
 
         if (altId && altId !== senderId) {
@@ -110,9 +117,12 @@ async function StartBot(object) {
         pino({ level: 'fatal' }).child({ level: 'fatal' })
     )
 
+    const groupCache = new GroupCache()
+
     const sockConfig = {
         ...object.connectOptions,
-        markOnlineOnConnect: Boolean(global.config?.alwaysOnline)
+        markOnlineOnConnect: Boolean(global.config?.alwaysOnline),
+        cachedGroupMetadata: async (jid) => groupCache.peekFresh(jid)
     }
 
     sockConfig.auth = {
@@ -125,6 +135,36 @@ async function StartBot(object) {
     }
 
     const sock = makeWASocket(sockConfig)
+
+    registerGroupCache(sock, groupCache)
+
+    const rawGroupMetadata = sock.groupMetadata
+    if (typeof rawGroupMetadata === 'function') {
+        sock.groupMetadata = async (jid) => {
+            const res = await rawGroupMetadata(jid)
+            if (res?.participants?.length) groupCache.set(jid, res)
+            return res
+        }
+    }
+
+    const refreshTimers = new Map()
+    const invalidateGroup = (jid) => {
+        if (!jid || !jid.endsWith('@g.us')) return
+        groupCache.delete(jid)
+        clearTimeout(refreshTimers.get(jid))
+        refreshTimers.set(jid, setTimeout(() => {
+            refreshTimers.delete(jid)
+            groupCache.load(jid, async () => {
+                const res = await sock.groupMetadata(jid)
+                if (res?.participants?.length) groupCache.set(jid, res)
+                return res
+            }).catch(() => {})
+        }, 1000))
+    }
+    sock.ev.on('group-participants.update', (ev) => invalidateGroup(ev?.id))
+    sock.ev.on('groups.update', (updates) => {
+        for (const u of updates || []) invalidateGroup(u?.id)
+    })
 
     sock.ev.on('creds.update', saveCreds)
 
