@@ -2,7 +2,100 @@
 import crypto from 'crypto'
 import { imageWebp, videoWebp, stickerWebp } from '../../library/media/mediaConverter.js'
 
-const DEFAULTS = { packname: 'Aethero', author: 'Aethero by Syllkom' }
+const DEFAULTS = { packname: 'Aethero', author: 'Aethero by Orwyth' }
+
+const AUDIO_TTL = 10 * 60 * 1000
+const audioCache = (global.astkCache ??= new Map())
+
+const sweepAudioCache = () => {
+    const now = Date.now()
+    for (const [key, item] of audioCache) if (item.expires < now) audioCache.delete(key)
+}
+
+async function videoAudioSticker(m, sock, raw) {
+    try {
+        await m.react('wait')
+        const msg = raw.message?.ephemeralMessage?.message
+            || raw.message?.viewOnceMessage?.message
+            || raw.message?.documentWithCaptionMessage?.message
+            || raw.message
+            || {}
+        const seconds = msg.videoMessage?.seconds || 0
+        if (seconds > 10) {
+            await m.react('error')
+            return m.reply('⚠ El video no debe durar más de 10 segundos.')
+        }
+
+        const video = await sock.downloadMedia(raw)
+        if (!video?.length) throw new Error('No pude descargar el video.')
+
+        const dbConfig = await global.db.open('sticker_config')
+        const userConf = dbConfig['@users']?.[m.sender.id] || {}
+        const options = {
+            packname: userConf.packname ?? DEFAULTS.packname,
+            author: userConf.author ?? DEFAULTS.author,
+            categories: []
+        }
+
+        const sticker = await videoWebp(video, options)
+        if (!sticker) throw new Error('No pude convertir el video a sticker.')
+
+        try {
+            await sock.sendMessage(m.chat.id, { audioSticker: { audio: video, sticker } })
+        } catch (e) {
+            if (/ffmpeg/i.test(e.message)) throw new Error('El video no tiene audio (o no pude leerlo).')
+            throw e
+        }
+        await m.react('done')
+    } catch (e) {
+        await m.react('error')
+        await m.reply(`No se pudo crear el sticker: ${e.message}`)
+    }
+}
+
+async function audioSticker(m, sock) {
+    sweepAudioCache()
+    const userKey = m.sender.id
+
+    if (m.args[1]?.toLowerCase() === 'save') {
+        if (!['stickerMessage', 'imageMessage'].includes(m.quoted?.type)) {
+            return m.reply('Cita un sticker (o una imagen) con `.sticker audio save`.')
+        }
+        const buffer = await m.getQuotedMedia()
+        if (!buffer) return m.reply('No pude descargar el sticker.')
+
+        audioCache.set(userKey, { buffer, expires: Date.now() + AUDIO_TTL })
+        return m.reply('Sticker guardado ✓ Ahora cita un audio con `.sticker audio` (vence en 10 min).')
+    }
+
+    const quotedRaw = m.quoted ? (m.quoted.raw || m.quoted) : null
+    const videoRaw = m.quoted?.type === 'videoMessage' ? quotedRaw : (!m.quoted && m.type === 'videoMessage' ? m.raw : null)
+    if (videoRaw) return videoAudioSticker(m, sock, videoRaw)
+
+    if (m.quoted?.type !== 'audioMessage') {
+        return m.reply('Cita un *video* o un *audio* con `.sticker audio`.\n- Video: sticker animado con el audio del video.\n- Audio: sticker con ese audio (puedes guardar uno antes con `.sticker audio save`).')
+    }
+
+    try {
+        await m.react('wait')
+
+        const audio = await m.getQuotedMedia()
+        if (!audio) throw new Error('No pude descargar el audio.')
+
+        const saved = audioCache.get(userKey)
+        const sticker = m.type === 'imageMessage' && m.content?.media
+            ? await m.content.media.download()
+            : saved?.buffer ?? await sock.profilePictureUrl(m.bot.id, 'image')
+
+        await sock.sendMessage(m.chat.id, { audioSticker: { audio, sticker } })
+
+        if (saved && sticker === saved.buffer) audioCache.delete(userKey)
+        await m.react('done')
+    } catch (e) {
+        await m.react('error')
+        await m.reply(`No se pudo crear el sticker: ${e.message}`)
+    }
+}
 
 function isWebP(buffer) {
     return buffer.length >= 12 &&
@@ -32,19 +125,27 @@ function classifySticker(buffer, isLottie = false) {
 
 export default {
     command: true, usePrefix: true,
-    case: ['sticker', 's', 'wm', 'setsticker', 'take', 'tspk', 'addtspk', 'deltspk', 'packsticker'],
+    case: ['sticker', 's', 'wm', 'take', 'tspk', 'addtspk', 'deltspk', 'packsticker'],
     description: 'Convierte imágenes, videos o stickers a formato sticker con metadatos personalizados o administra packs oficiales.',
     category: 'herramientas',
     usage: [
         's ‹imagen/video›',
+        's set ‹pack›|‹autor›',
+        's set reset',
+        's audio (citando un video: sticker animado con su audio)',
+        's audio (citando un audio)',
+        's audio save (citando un sticker o imagen)',
         'wm ‹pack›|‹autor›',
         'take ‹pack›|‹autor›',
-        'setsticker ‹pack›|‹autor›',
         'addtspk (citando sticker)',
         'deltspk (citando sticker)',
         'tspk'
     ],
     script: async (m, { sock }) => {
+        const sub = ['sticker', 's'].includes(m.command) ? m.args[0]?.toLowerCase() : ''
+
+        if (sub === 'audio') return audioSticker(m, sock)
+
         const dbConfig = await global.db.open('sticker_config')
         dbConfig['@users'] ||= {}
         const userConf = dbConfig['@users'][m.sender.id] || {}
@@ -52,25 +153,26 @@ export default {
         let packname = userConf.packname ?? DEFAULTS.packname
         let author = userConf.author ?? DEFAULTS.author
 
-        if (m.command === 'setsticker') {
-            if (m.text.trim().toLowerCase() === 'reset') {
+        if (sub === 'set') {
+            const setText = m.text.trim().replace(/^set\b\s*/i, '')
+            if (setText.toLowerCase() === 'reset') {
                 delete dbConfig['@users'][m.sender.id]
                 return m.reply(`✓ *Configuración restaurada*\n- Pack: ${DEFAULTS.packname}\n- Autor: ${DEFAULTS.author}`)
             }
 
-            if (!m.text.includes('|')) {
+            if (!setText.includes('|')) {
                 return m.reply(
                     `╭○ *Configuración de Stickers*\n` +
                     `╵ ✧ Pack: ${userConf.packname !== undefined ? `"${userConf.packname}"` : `${DEFAULTS.packname} (Por defecto)`}\n` +
                     `╵ ✦ Autor: ${userConf.author !== undefined ? `"${userConf.author}"` : `${DEFAULTS.author} (Por defecto)`}\n` +
                     `╰╶╴──────╶╴─╶╴◯\n\n` +
-                    `ⓘ Para cambiar usa: *.setsticker Pack | Autor*\n` +
-                    `ⓘ Para dejar uno vacío: *.setsticker | Autor* o *.setsticker Pack |*\n` +
-                    `ⓘ Para reiniciar: *.setsticker reset*`
+                    `ⓘ Para cambiar usa: *.sticker set Pack | Autor*\n` +
+                    `ⓘ Para dejar uno vacío: *.sticker set | Autor* o *.sticker set Pack |*\n` +
+                    `ⓘ Para reiniciar: *.sticker set reset*`
                 )
             }
 
-            const [p, a] = m.text.split('|').map(s => s.trim())
+            const [p, a] = setText.split('|').map(s => s.trim())
             dbConfig['@users'][m.sender.id] = { packname: p ?? '', author: a ?? '' }
             return m.reply(`✓ *Metadatos actualizados*\n- Pack: ${p ?? ''}\n- Autor: ${a ?? ''}`)
         }
@@ -116,15 +218,6 @@ export default {
             if (!buffer || !buffer.length) {
                 await m.react('error')
                 return m.reply('ⓘ No se pudo descargar el sticker.')
-            }
-
-            if (buffer.length > 1024 * 1024) {
-                await m.react('error')
-                return m.reply('ⓘ El sticker supera el limite de 1 MB.')
-            }
-            if (packList.length >= 30) {
-                await m.react('error')
-                return m.reply('ⓘ Tu pack ya tiene el maximo de 30 stickers.')
             }
 
             const shaHex = crypto.createHash('sha256').update(buffer).digest('hex')
