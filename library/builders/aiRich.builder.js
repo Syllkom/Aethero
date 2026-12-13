@@ -518,6 +518,59 @@ export class AIRich extends BaseBuilder {
         return this._addContent(section, submessages, { id, replace, insertAt })
     }
 
+    // ---- HTML helpers: carrusel de precios y reproductor de audio (primitivas HTML) ----
+    static async #toDataUri(src, fallbackMime, maxBytes = 3 * 1024 * 1024) {
+        if (!src) return ''
+        if (typeof src === 'string' && src.startsWith('data:')) return src
+        let buf
+        let mime = fallbackMime
+        if (Buffer.isBuffer(src)) buf = src
+        else if (typeof src === 'string' && /^https?:\/\//i.test(src)) {
+            const res = await fetch(src, { signal: AbortSignal.timeout(20000) })
+            if (!res.ok) throw new Error(`HTTP ${res.status} al descargar ${src}`)
+            buf = Buffer.from(await res.arrayBuffer())
+            mime = (res.headers.get('content-type') || fallbackMime).split(';')[0]
+        } else if (typeof src === 'string') buf = (await import('fs')).readFileSync(src)
+        else throw new TypeError('Fuente invalida (usa URL, ruta, Buffer o data URI)')
+        if (buf.length > maxBytes) throw new Error(`Archivo demasiado grande para HTML inline (${buf.length} > ${maxBytes} bytes)`)
+        return `data:${mime};base64,${buf.toString('base64')}`
+    }
+
+    static #esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+    }
+
+    async addPriceCarousel(items = [], { hint = 'desliza a la derecha', interval = 4, id, replace, insertAt } = {}) {
+        const list = (Array.isArray(items) ? items : [items]).slice(0, 8)
+        if (!list.length) throw new TypeError('addPriceCarousel necesita al menos un item')
+        const esc = AIRich.#esc
+        const imgs = await Promise.all(list.map((it) => AIRich.#toDataUri(it.image, 'image/jpeg').catch(() => '')))
+        const n = list.length
+        const cards = list.map((it, i) => `<div class="card"><div class="photo" style="background-image:url('${imgs[i]}')"></div><div class="info">${it.brand ? `<div class="brand">${esc(it.brand)}</div>` : ''}<div class="title">${esc(it.title)}</div><div class="prices"><span class="price">${esc(it.price)}</span>${it.oldPrice ? `<s class="old">${esc(it.oldPrice)}</s>` : ''}</div></div></div>`).join('')
+        const html = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+*{box-sizing:border-box;margin:0}body{font-family:system-ui,sans-serif;background:transparent;color:#111}
+.wrap{overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+.track{display:flex;gap:12px;width:max-content;padding:4px}
+.card{width:260px;scroll-snap-align:start;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.photo{height:170px;background-size:cover;background-position:center;background-color:#ddd}
+.info{padding:10px 12px 12px}.brand{font-size:12px;color:#667;margin-bottom:2px}.title{font-size:15px;font-weight:600;line-height:1.25}
+.prices{margin-top:6px;display:flex;gap:8px;align-items:baseline}.price{font-size:18px;font-weight:700;color:#0a7a3d}.old{font-size:13px;color:#999}
+.hint{text-align:center;font-size:12px;color:#889;margin-top:6px}
+</style></head><body><div class="wrap"><div class="track">${cards}</div></div>${n > 1 && hint ? `<div class="hint">${esc(hint)} &rarr;</div>` : ''}</body></html>`
+        return this.addHtml(html, { id, replace, insertAt })
+    }
+
+    async addAudioPlayer(audio, { title = 'Audio', subtitle = '', mimetype = 'audio/mpeg', maxBytes = 3 * 1024 * 1024, id, replace, insertAt } = {}) {
+        const esc = AIRich.#esc
+        const src = await AIRich.#toDataUri(audio, mimetype, maxBytes)
+        const html = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+*{box-sizing:border-box;margin:0}body{font-family:system-ui,sans-serif;background:transparent}
+.p{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:16px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.t{font-size:15px;font-weight:600;color:#111}.s{font-size:12px;color:#667}audio{width:100%}
+</style></head><body><div class="p"><div class="t">${esc(title)}</div>${subtitle ? `<div class="s">${esc(subtitle)}</div>` : ''}<audio controls preload="metadata" src="${src}"></audio></div></body></html>`
+        return this.addHtml(html, { id, replace, insertAt })
+    }
+
     addFOAText(text, { id, replace, insertAt } = {}) {
         if (typeof text !== 'string') throw new TypeError('Text must be a string')
         const section = AIRich.newLayout('Single', { text, __typename: 'FOATextPrimitive' })
@@ -753,24 +806,18 @@ export class AIRich extends BaseBuilder {
         return this
     }
 
-    /** Mezcla campos extra en messageContextInfo (limitSharingV2, threadId...). */
     setMessageContextInfo(obj) {
         if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) throw new TypeError('messageContextInfo must be a plain object')
         this._mctxExtra = { ...(this._mctxExtra || {}), ...obj }
         return this
     }
 
-    /** Mezcla campos extra en el JSON unified_response (por ejemplo passthrough_payload). */
     setUnifiedExtra(obj) {
         if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) throw new TypeError('unified extra must be a plain object')
         this._unifiedExtra = { ...(this._unifiedExtra || {}), ...obj }
         return this
     }
 
-    /**
-     * Etiqueta de color (GenAILabelPrimitive).
-     * variant observado: 'NEGATIVE'. Otros valores se pasan tal cual.
-     */
     addLabel(text, { variant = 'NEGATIVE', id, replace, insertAt } = {}) {
         if (typeof text !== 'string') throw new TypeError('Text must be a string')
         const section = AIRich.newLayout('Single', { text, variant, __typename: 'GenAILabelPrimitive' })
@@ -778,10 +825,6 @@ export class AIRich extends BaseBuilder {
         return this._addContent(section, submessage, { id, replace, insertAt })
     }
 
-    /**
-     * Pantalla embebida con pestañas (FOAEmbeddedScreenContentTabbed).
-     * tabs: [{ id, header, html?, url?, steps?: [{ header, body, sources?: [{ url, title, favicon }], images?: [{ url, previewUrl?, width?, height?, name? }] }] }]
-     */
     addEmbeddedScreen(title, tabs = [], { contentType = 'FOAEmbeddedScreenContentTabbed' } = {}) {
         const list = (Array.isArray(tabs) ? tabs : [tabs]).map((tab, idx) => ({
             __typename: 'FOAUnifiedResponseTab',
