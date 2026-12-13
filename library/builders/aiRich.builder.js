@@ -746,6 +746,94 @@ export class AIRich extends BaseBuilder {
         return this._addContent(section, submessage, { id, replace, insertAt })
     }
 
+    /** Mezcla campos extra en messageContextInfo.botMetadata (capabilityMetadata, richResponseSourcesMetadata, botMessageOriginMetadata...). */
+    setBotMetadata(obj) {
+        if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) throw new TypeError('botMetadata must be a plain object')
+        this._botMetadata = { ...(this._botMetadata || {}), ...obj }
+        return this
+    }
+
+    /** Mezcla campos extra en messageContextInfo (limitSharingV2, threadId...). */
+    setMessageContextInfo(obj) {
+        if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) throw new TypeError('messageContextInfo must be a plain object')
+        this._mctxExtra = { ...(this._mctxExtra || {}), ...obj }
+        return this
+    }
+
+    /** Mezcla campos extra en el JSON unified_response (por ejemplo passthrough_payload). */
+    setUnifiedExtra(obj) {
+        if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) throw new TypeError('unified extra must be a plain object')
+        this._unifiedExtra = { ...(this._unifiedExtra || {}), ...obj }
+        return this
+    }
+
+    /**
+     * Etiqueta de color (GenAILabelPrimitive).
+     * variant observado: 'NEGATIVE'. Otros valores se pasan tal cual.
+     */
+    addLabel(text, { variant = 'NEGATIVE', id, replace, insertAt } = {}) {
+        if (typeof text !== 'string') throw new TypeError('Text must be a string')
+        const section = AIRich.newLayout('Single', { text, variant, __typename: 'GenAILabelPrimitive' })
+        const submessage = { messageType: 2, messageText: text }
+        return this._addContent(section, submessage, { id, replace, insertAt })
+    }
+
+    /**
+     * Pantalla embebida con pestañas (FOAEmbeddedScreenContentTabbed).
+     * tabs: [{ id, header, html?, url?, steps?: [{ header, body, sources?: [{ url, title, favicon }], images?: [{ url, previewUrl?, width?, height?, name? }] }] }]
+     */
+    addEmbeddedScreen(title, tabs = [], { contentType = 'FOAEmbeddedScreenContentTabbed' } = {}) {
+        const list = (Array.isArray(tabs) ? tabs : [tabs]).map((tab, idx) => ({
+            __typename: 'FOAUnifiedResponseTab',
+            id: tab.id || (tab.steps?.length ? 'steps' : `tab_${idx}`),
+            tab_header: tab.header || tab.title || `Tab ${idx + 1}`,
+            sections: tab.html || tab.payload
+                ? [{
+                    __typename: 'GenAIUnifiedResponseSection',
+                    view_model: {
+                        __typename: 'GenAISingleLayoutViewModel',
+                        primitive: {
+                            __typename: 'GenAIaeacdsnwHtmlPrimitive',
+                            payload: tab.html || tab.payload,
+                            url: tab.url || 'https://aethero.engine',
+                            trusted_sources: tab.trustedSources || []
+                        }
+                    }
+                }]
+                : [],
+            step_entries: (tab.steps || []).map((step) => ({
+                __typename: 'GenAIStepThoughtEntry',
+                header: step.header || '',
+                body: step.body || '',
+                sources: (step.sources || []).map((s) => ({
+                    __typename: 'GenAIStepWebLinkSource',
+                    url: s.url,
+                    title: s.title || s.url,
+                    favicon_url: s.favicon || s.favicon_url || (() => { try { return new URL(s.url).origin + '/favicon.ico' } catch { return '' } })()
+                })),
+                artifacts: (step.images || []).map((img) => {
+                    const full = typeof img === 'string' ? img : img.url
+                    const preview = (typeof img === 'object' && img.previewUrl) || full
+                    return {
+                        __typename: 'GenAIImagePrimitive',
+                        asset_query_status: 'FETCHED',
+                        preview_image: { url: preview, mime_type: img.mimeType || 'image/jpeg', width: img.previewWidth || 800, height: img.previewHeight || 450 },
+                        full_image: { url: full, mime_type: img.mimeType || 'image/jpeg', width: img.width || 1600, height: img.height || 900 },
+                        source: { source_type: 'IMAGE_GEN', source_display_name: img.name || step.header || '' }
+                    }
+                })
+            }))
+        }))
+
+        this._embeddedScreens ||= []
+        this._embeddedScreens.push({
+            __typename: 'FOAUnifiedResponseEmbeddedScreen',
+            title,
+            content: [{ __typename: contentType, tabs: list }]
+        })
+        return this
+    }
+
     addTip(text, { id, replace, insertAt } = {}) {
         if (typeof text !== 'string') throw new TypeError('Text must be a string')
         const section = AIRich.newLayout('Single', { text: 'i ' + text, __typename: 'GenAIMetadataTextPrimitive' })
@@ -814,148 +902,6 @@ export class AIRich extends BaseBuilder {
         const section = AIRich.newLayout(type, type === 'Single' ? suggest[0] : suggest, { __typename: 'GenAIUnifiedResponseSection' })
         const submessage = this.createAlert('GenAIFollowUpSuggestionPillPrimitive')
         return this._addContent(section, submessage, { id, replace, insertAt })
-    }
-
-    async build(jid, { bypassDownload = true, forwarded = true, notification = false, includesUnifiedResponse = true, includesSubmessages = true, quoted, quotedParticipant, messageId, ...options } = {}) {
-        const forward = forwarded
-            ? {
-                forwardingScore: 1,
-                isForwarded: true,
-                forwardedAiBotMessageInfo: { botJid: '867051314767696@bot' },
-                forwardOrigin: 4
-            }
-            : {}
-
-        const notif = notification
-            ? {
-                sessionTransparencyMetadata: {
-                    disclaimerText: 'Aethero Engine',
-                    hcaId: `hca_${Date.now()}`,
-                    sessionTransparencyType: 1
-                }
-            }
-            : {}
-
-        const qObj = quoted
-            ? {
-                stanzaId: quoted?.key?.id || quoted?.id,
-                participant: quotedParticipant || quoted?.key?.participant || quoted?.participant || quoted?.key?.remoteJid,
-                quotedType: 0,
-                quotedMessage: typeof quoted === 'object' && quoted !== null ? (quoted.message ?? quoted) : undefined
-            }
-            : {}
-
-        const sections = this._footer
-            ? [
-                ...(await waitAllPromises(this._sections)),
-                AIRich.newLayout('Single', { text: this._footer, __typename: 'GenAIMetadataTextPrimitive' })
-            ]
-            : [...(await waitAllPromises(this._sections))]
-
-        if (this._dynamic) {
-            this.refreshResponseId()
-            this.refreshBotResponseId()
-        }
-
-        return generateWAMessageFromContent(
-            jid,
-            {
-                messageContextInfo: {
-                    deviceListMetadata: {},
-                    deviceListMetadataVersion: 2,
-                    botMetadata: {
-                        messageDisclaimerText: this._title,
-                        ...notif,
-                        verificationMetadata: AIRich.generateVerificationMetadata(),
-                        botResponseId: this._botResponseId
-                    }
-                },
-                ...this._extraPayload,
-                botForwardedMessage: {
-                    message: {
-                        richResponseMessage: {
-                            messageType: 1,
-                            submessages: includesSubmessages ? await waitAllPromises(this._submessages) : [],
-                            unifiedResponse: {
-                                data: includesUnifiedResponse ? Buffer.from(Toolkit.stringifyEscaped({ response_id: this._responseId, sections })).toString('base64') : ''
-                            },
-                            contextInfo: {
-                                ...forward,
-                                ...qObj,
-                                ...this._contextInfo
-                            }
-                        }
-                    }
-                }
-            },
-            { messageId: messageId || generateMessageIDV2(), ...options }
-        )
-    }
-
-    async buildEdit(targetJid, targetId, { msg, messageId, ...options } = {}) {
-        if (!msg) msg = (await this.build(targetJid, options)).message
-        const editedMessage = msg
-        if (!editedMessage) throw new Error('buildEdit: msg no contiene botForwardedMessage')
-
-        return generateWAMessageFromContent(
-            targetJid,
-            {
-                botForwardedMessage: {
-                    message: {
-                        protocolMessage: {
-                            key: { remoteJid: targetJid, fromMe: true, id: targetId },
-                            type: 14,
-                            editedMessage
-                        }
-                    }
-                }
-            },
-            { messageId: messageId || generateMessageIDV2(), ...options }
-        )
-    }
-
-    async sendEdit(jid, id, { msg, messageId, additionalNodes = [], ...options } = {}) {
-        jid = jid ?? this._lastMessageKey?.remoteJid
-        id = id ?? this._lastMessageKey?.id
-        if (!jid) throw new Error('JID es requerido')
-        if (!id) throw new Error('Message id es requerido')
-
-        const msgEdit = await this.buildEdit(jid, id, {
-            msg,
-            messageId: messageId || generateMessageIDV2(),
-            ...options
-        })
-
-        await this.#client.relayMessage(jid, msgEdit.message, {
-            messageId: msgEdit.key.id,
-            additionalNodes
-        })
-
-        return msgEdit
-    }
-
-    async send(jid, { bypassDownload = true, forwarded = true, notification = false, includesUnifiedResponse = true, includesSubmessages = true, messageId, additionalNodes = [], ...options } = {}) {
-        const msg = await this.build(jid, {
-            forwarded,
-            notification,
-            includesUnifiedResponse,
-            includesSubmessages,
-            messageId,
-            ...options
-        })
-
-        await this.#client.relayMessage(msg.key.remoteJid, msg.message, {
-            messageId: msg.key.id,
-            additionalNodes,
-            ...options
-        })
-
-        if (includesUnifiedResponse && bypassDownload) {
-            await this.sendEdit(jid, msg.key.id, { msg: msg.message })
-        }
-
-        this._lastMessageKey = msg.key
-        return msg
     }
 
     static tokenizer(code, lang = 'javascript') {
@@ -1509,7 +1455,8 @@ export class AIRich extends BaseBuilder {
         const unifiedPayload = {
             response_id: this._responseId,
             sections,
-            ...(this._embeddedScreens?.length ? { embedded_screens: await waitAllPromises(this._embeddedScreens) } : {})
+            ...(this._embeddedScreens?.length ? { embedded_screens: await waitAllPromises(this._embeddedScreens) } : {}),
+            ...(this._unifiedExtra || {})
         }
 
         return generateWAMessageFromContent(
@@ -1522,8 +1469,10 @@ export class AIRich extends BaseBuilder {
                         messageDisclaimerText: this._title,
                         ...notif,
                         verificationMetadata: AIRich.generateVerificationMetadata(),
-                        botResponseId: this._botResponseId
-                    }
+                        botResponseId: this._botResponseId,
+                        ...(this._botMetadata || {})
+                    },
+                    ...(this._mctxExtra || {})
                 },
                 ...this._extraPayload,
                 botForwardedMessage: {
