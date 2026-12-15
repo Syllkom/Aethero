@@ -145,7 +145,7 @@ async function renderCard(d) {
         ctx.fillStyle = A4
         ctx.fillText(s.value, x + bw / 2, by + 190)
     })
-
+    
     ctx.textAlign = 'left'
     let chipX = px
     const chipY = 858
@@ -288,16 +288,16 @@ export default {
                     { label: 'PESO', value: fmtSize(info.size) }
                 ],
                 chips: flags,
-                footer: isSuper ? trunc(entry.rel, 34) : 'aethero ⌁ plugins'
+                footer: isSuper ? trunc(entry.rel, 34) : `archivo: ${entry.rel}`
             })
 
             const usage = asArray(p.usage)
             const body = [
                 p.description ? `ⓘ ${p.description}` : 'ⓘ Sin descripción.',
                 '',
-                ...(usage.length ? ['✦ Uso', ...usage.map(u => `- ${pre}${u}`)] : []),
-                ...(entry.cases.length > 1 ? ['', `✦ Alias: ${entry.cases.slice(1).join(', ')}`] : []),
-                ...(isSuper ? ['', `✦ Archivo: ${entry.rel}`, ...(info.mtime ? [`✦ Modificado: ${info.mtime.toLocaleString('es-PE', { hour12: false })}`] : [])] : [])
+                ...(usage.length ? ['Ⰶ Uso', ...usage.map(u => `- ${pre}${u}`)] : []),
+                ...(entry.cases.length > 1 ? ['', `🜲 Alias: ${entry.cases.slice(1).join(', ')}`] : []),
+                ...(info.mtime ? [`↻ Modificado: ${info.mtime.toLocaleString('es-PE', { hour12: false })}`] : [])
             ].join('\n')
 
             const sameCat = visible.filter(e => e.category === entry.category)
@@ -319,14 +319,6 @@ export default {
                 { type: 'list', text: 'Buscar plugin', sections },
                 { type: 'copy', text: 'Copiar uso', id: 'copy_usage', payload: copyText }
             ]
-            if (sameCat.length > 1) {
-                const prev = sameCat[(idx - 1 + sameCat.length) % sameCat.length]
-                const next = sameCat[(idx + 1) % sameCat.length]
-                buttons.push(
-                    { type: 'reply', text: '‹ Anterior', id: `.plugin info ${prev.name}` },
-                    { type: 'reply', text: 'Siguiente ›', id: `.plugin info ${next.name}` }
-                )
-            }
 
             await sock.sendMessage(m.chat.id, {
                 productMenu: {
@@ -337,7 +329,7 @@ export default {
                     ...(entry.cases.length && entry.cases.length < info.lines ? { salePrice: entry.cases.length } : {}),
                     currency: 'USD',
                     body,
-                    footer: 'Aethero ⌁ plugin info',
+                    footer: `archivo: ${entry.rel}`,
                     inline: true,
                     buttons
                 }
