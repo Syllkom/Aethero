@@ -49,18 +49,28 @@ export default {
             const buffer = await sock.downloadMedia(raw)
             if (!buffer?.length) return
 
+            const target = chat.settings.antiviewonceTarget || m.chat.id
+            const redirected = target !== m.chat.id
+            const opts = redirected ? {} : { quoted: raw } // no se puede citar un mensaje de otro chat
+
             const tag = m.sender.number ? `@${m.sender.number}` : (m.sender.name || 'alguien')
             const label = { image: 'foto', video: 'video', audio: 'audio' }[kind]
-            const caption = `ⓘ *ViewOnce revelado* (${label})\n${tag} lo envió.${data.caption ? `\n\n${data.caption}` : ''}`
+            let origin = ''
+            if (redirected) {
+                let where = m.chat.name || ''
+                if (!where && m.chat.isGroup) where = (await sock.groupMetadata(m.chat.id).catch(() => null))?.subject || ''
+                origin = `\nChat: ${where || m.chat.id.split('@')[0]}`
+            }
+            const caption = `ⓘ *ViewOnce revelado* (${label})\n${tag} lo envió.${origin}${data.caption ? `\n\n${data.caption}` : ''}`
             const contextInfo = m.sender.id ? { mentionedJid: [m.sender.id] } : undefined
 
             if (kind === 'image') {
-                await sock.sendMessage(m.chat.id, { image: buffer, caption, contextInfo }, { quoted: raw })
+                await sock.sendMessage(target, { image: buffer, caption, contextInfo }, opts)
             } else if (kind === 'video') {
-                await sock.sendMessage(m.chat.id, { video: buffer, caption, contextInfo }, { quoted: raw })
+                await sock.sendMessage(target, { video: buffer, caption, contextInfo }, opts)
             } else {
-                await sock.sendMessage(m.chat.id, { text: caption, contextInfo }, { quoted: raw })
-                await sock.sendMessage(m.chat.id, {
+                await sock.sendMessage(target, { text: caption, contextInfo }, opts)
+                await sock.sendMessage(target, {
                     audio: buffer,
                     mimetype: data.mimetype || 'audio/ogg; codecs=opus',
                     ptt: Boolean(data.ptt)
