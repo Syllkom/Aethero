@@ -2,7 +2,7 @@
 const normalizeTarget = (raw, m) => {
     const t = String(raw || '').trim().toLowerCase()
     if (!t || ['aqui', 'aquí', 'here', 'este'].includes(t)) return { jid: null }
-    if (['yo', 'me', 'privado', 'dm'].includes(t)) return { jid: m.sender.id }
+    if (['yo', 'me', 'privado', 'dm'].includes(t)) return { jid: m.sender.id, trusted: true }
     if (/^\d{5,}(-\d+)?@g\.us$/.test(t)) return { jid: t }
     if (/^\d{5,}@(s\.whatsapp\.net|lid)$/.test(t)) return { jid: t }
     const digits = t.replace(/[^\d]/g, '')
@@ -11,7 +11,8 @@ const normalizeTarget = (raw, m) => {
 }
 
 export default {
-    command: true, usePrefix: true,
+    command: true,
+    usePrefix: true,
     case: ['antiviewonce', 'antivv'],
     category: 'herramientas',
     description: 'Revela los mensajes de una sola vista en este chat, o los reenvia a otro chat.',
@@ -46,14 +47,14 @@ export default {
         }
 
         const targetArg = m.args[1]
-        const { jid, error } = normalizeTarget(targetArg, m)
+        const { jid, error, trusted } = normalizeTarget(targetArg, m)
         if (error) return m.reply('[!] Destino no valido. Usa: aqui, yo, un número, o el id de un grupo (…@g.us).')
 
         if (jid && jid !== m.chat.id) {
             if (!isSuper) return m.reply('[!] Solo el Owner puede redirigir el contenido a otro chat.')
             try {
                 if (jid.endsWith('@g.us')) await sock.groupMetadata(jid)
-                else {
+                else if (!trusted && !jid.endsWith('@lid')) {
                     const res = await sock.onWhatsApp(jid)
                     if (!res?.[0]?.exists) throw new Error('ese número no está en WhatsApp')
                 }
@@ -67,7 +68,7 @@ export default {
         else delete s.antiviewonceTarget
 
         return m.reply(s.antiviewonceTarget
-            ? `✓ Antiviewonce activado. Lo revelado se enviará a ${s.antiviewonceTarget.split('@')[0]}.`
+            ? `✓ Antiviewonce activado. Lo revelado se enviará a ${s.antiviewonceTarget === m.sender.id ? 'tu privado' : s.antiviewonceTarget.split('@')[0]}.`
             : '✓ Antiviewonce activado en este chat.')
     }
 }
