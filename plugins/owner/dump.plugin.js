@@ -1,5 +1,4 @@
 // ./plugins/owner/dump.plugin.js
-
 async function autoFixThumbnails(obj) {
     if (!obj || typeof obj !== 'object') return obj
 
@@ -245,22 +244,96 @@ function inferProtocolNodes(payload) {
     return nodes.length > 0 ? { additionalNodes: nodes } : {}
 }
 
+const tsOf = (msg) => {
+    const t = msg?.messageTimestamp
+    if (t == null) return 0
+    if (typeof t === 'object') return Number(t.toNumber?.() ?? t.low ?? 0)
+    return Number(t)
+}
+
+const typeOf = (msg) => Object.keys(msg?.message || {})
+    .find(k => k !== 'messageContextInfo' && k !== 'senderKeyDistributionMessage') || '?'
+
+async function readHistory(chatJid) {
+    const out = []
+    const chatIndex = await global.db.open('@history/' + chatJid)
+    const senders = [...new Set(Object.values(chatIndex || {}))]
+    for (const s of senders) {
+        const userHist = await global.db.open(`@history/${chatJid}/${s}`)
+        if (!Array.isArray(userHist.data)) continue
+        for (const msg of userHist.data) out.push({ sender: s, msg })
+    }
+    return out.sort((a, b) => tsOf(b.msg) - tsOf(a.msg))
+}
+
 export default {
     command: true, usePrefix: true,
     case: ['dump', 'json', 'crm', 'packet', 'destripar'],
     description: 'Destripa paquetes en archivo o mediante vista previa interactiva.',
     category: 'owner',
-    usage: ['dump ‹citar mensaje›', 'dump -snip ‹citar mensaje›'],
+    usage: ['dump ‹citar mensaje›', 'dump -snip ‹citar mensaje›', 'dump list [filtro] [n]', 'dump id ‹id del mensaje›', 'dump last [filtro]'],
     script: async (m, { sock }) => {
         if (!m.sender.role('root', 'owner')) return m.sms('owner')
-        if (!m.quoted) return m.reply('[!] Cita el mensaje que deseas destripar.')
+
+        const sub = (m.args[0] || '').toLowerCase()
+        let quoted = m.quoted
+
+        if (!quoted && ['list', 'id', 'last'].includes(sub)) {
+            await m.react('wait')
+            try {
+                const all = await readHistory(m.chat.id)
+                const rest = m.args.slice(1)
+
+                if (sub === 'list') {
+                    const n = Number(rest.find(a => /^\d+$/.test(a))) || 15
+                    const filter = rest.find(a => !/^\d+$/.test(a))?.toLowerCase()
+                    const rows = all.filter(({ sender, msg }) => !filter
+                        || typeOf(msg).toLowerCase().includes(filter)
+                        || Object.keys(msg.message || {}).some(k => k.toLowerCase().includes(filter))
+                        || sender.toLowerCase().includes(filter)).slice(0, n)
+                    if (!rows.length) {
+                        await m.react('error')
+                        return m.reply('[!] No encontre mensajes en el history de este chat' + (filter ? ` con "${filter}"` : '') + '.')
+                    }
+                    const lines = rows.map(({ sender, msg }) => {
+                        const hora = new Date(tsOf(msg) * 1000).toLocaleTimeString('es-PE', { hour12: false })
+                        return `${hora} | ${sender.split('@')[0]} | ${typeOf(msg)}\n  ${msg.key?.id}`
+                    })
+                    await m.react('done')
+                    return m.reply(`Ⰶ *History* (${rows.length})\n${lines.join('\n')}\n\nUsa: .dump id ‹id›`)
+                }
+
+                const found = sub === 'id'
+                    ? all.find(({ msg }) => msg.key?.id === rest[0])
+                    : all.find(({ sender, msg }) => {
+                        const f = rest[0]?.toLowerCase()
+                        return !f || typeOf(msg).toLowerCase().includes(f) || sender.toLowerCase().includes(f)
+                    })
+                if (!found) {
+                    await m.react('error')
+                    return m.reply('[!] No encontre ese mensaje en el history. Prueba `.dump list`.')
+                }
+                quoted = {
+                    id: found.msg.key.id,
+                    sender: { id: found.sender, number: found.sender.split('@')[0] },
+                    raw: found.msg,
+                    message: found.msg.message,
+                    type: typeOf(found.msg)
+                }
+            } catch (e) {
+                await m.react('error')
+                return m.reply(`[!] Error al leer el history: ${e.message}`)
+            }
+        }
+
+        if (!quoted) return m.reply('[!] Cita el mensaje, o usa `.dump list` / `.dump id ‹id›` / `.dump last [filtro]`.')
 
         await m.react('wait')
 
         try {
-            const quotedId = m.quoted.id
+            const quotedId = quoted.id
             const chatJid = m.chat.id
-            const senderNum = m.quoted.sender?.number || m.quoted.sender?.id?.split('@')[0] || 'Desconocido'
+            const senderNum = quoted.sender?.number || quoted.sender?.id?.split('@')[0] || 'Desconocido'
             const mode = (m.args[0] || '').toLowerCase().replace(/^-+/, '')
             const isRichView = ['code', 'snip', 'snippet', 'view', 'preview', 'rich'].includes(mode)
 
@@ -285,11 +358,11 @@ export default {
 
             const rawCandidates = [
                 fullRawMsg,
-                m.quoted.fullRaw,
-                m.quoted.fakeObj,
-                m.quoted.rawMessage,
-                m.quoted.raw,
-                m.quoted
+                quoted.fullRaw,
+                quoted.fakeObj,
+                quoted.rawMessage,
+                quoted.raw,
+                quoted
             ]
 
             let rawPayload = null
@@ -304,13 +377,13 @@ export default {
             }
 
             if (!rawPayload || Object.keys(rawPayload).length === 0) {
-                rawPayload = m.quoted.message || {}
+                rawPayload = quoted.message || {}
             }
 
             await autoFixThumbnails(rawPayload)
 
             const typeName = Object.keys(rawPayload).find(k => k !== 'messageContextInfo' && k !== 'senderKeyDistributionMessage')
-                || m.quoted.type
+                || quoted.type
                 || 'message'
 
             let allHistory = []
@@ -325,7 +398,7 @@ export default {
                 } catch {}
             }
 
-            const directAssoc = m.quoted.raw?.messageContextInfo?.messageAssociation
+            const directAssoc = quoted.raw?.messageContextInfo?.messageAssociation
                 || rawPayload.messageContextInfo?.messageAssociation
                 || null
 
@@ -432,4 +505,4 @@ export default {
             await m.reply(`[!] Error al extraer paquete: ${e.message}`)
         }
     }
-}
+ }
