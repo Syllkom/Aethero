@@ -10,6 +10,7 @@ import {
 import { EventEmitter } from 'events'
 import makeWASocket from '@whiskeysockets/baileys'
 import { GroupCache, registerGroupCache } from './groupCache.js'
+import { createPinFlow, isPaired } from './pairing.js'
 import qrTerminal from 'qrcode-terminal'
 import { Boom } from '@hapi/boom'
 import { randomBytes } from 'crypto'
@@ -173,27 +174,25 @@ async function StartBot(object) {
 
     sock.ev.on('creds.update', saveCreds)
 
-    if (object.connectType === 'pin-code' && !state.creds?.registered) {
-        let numero = (object.phoneNumber || '').replace(/\D/g, '')
-        if (numero) {
-            await new Promise(resolve => setTimeout(resolve, 3000))
-            try {
-                const pairingCode = await sock.requestPairingCode(numero, object.customCode ?? null)
-                if (pairingCode) {
-                    const data = {
-                        pairingCode: pairingCode,
-                        formattedCode: pairingCode.match(/.{1,4}/g)?.join('-') ?? pairingCode
-                    }
-                    object.events.emit('connection', {
-                        type: 'pairing',
-                        event: 'pin-code',
-                        data: data
-                    })
-                }
-            } catch (err) {
-                console.log('[waClient] Error solicitando pairing code:', err.message)
-            }
-        }
+    const pairingPhone = String(object.phoneNumber || '').replace(/\D/g, '')
+    const pinFlow = (object.connectType === 'pin-code' && pairingPhone && !isPaired(state.creds))
+        ? createPinFlow({
+            sock,
+            creds: state.creds,
+            phone: pairingPhone,
+            customCode: object.customCode,
+            emit: ({ pin, formatted, reused }) => object.events.emit('connection', {
+                type: 'pairing',
+                event: 'pin-code',
+                data: { pairingCode: pin, formattedCode: formatted, reused }
+            })
+        })
+        : null
+
+    if (pinFlow && typeof sock.ws?.on === 'function') {
+        sock.ws.on('CB:notification,,link_code_companion_reg', () => {
+            console.log('[pairing] El teléfono aceptó el código, completando la vinculación...')
+        })
     }
 
     sock.ev.on('messaging-history.set', async ({ messages }) => {
@@ -219,6 +218,12 @@ async function StartBot(object) {
 
     sock.ev.on('connection.update', async (update) => {
         const { lastDisconnect, connection, qr } = update
+
+        if (update.isNewLogin && pinFlow) {
+            console.log('[pairing] Dispositivo vinculado. Reiniciando la conexión para terminar...')
+        }
+
+        if (connection === 'close' || connection === 'open') pinFlow?.dispose()
 
         if (connection === 'close') {
             const reason = new Boom(lastDisconnect?.error)?.output?.statusCode || 'error'
@@ -278,7 +283,9 @@ async function StartBot(object) {
             object.resolve(sock)
         }
 
-        if (qr) {
+        if (qr && pinFlow) {
+            void pinFlow.start()
+        } else if (qr) {
             const data = {
                 rawQrCode: qr,
                 qrCodeImage: await qrCode.toDataURL(qr),
@@ -340,4 +347,3 @@ export class MakeClient {
         return true
     }
 }
-    
