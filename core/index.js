@@ -17,8 +17,9 @@ async function EventMessage(m) {
                 console.log(chalk.rgb(16, 61, 207)('qr code:'))
                 console.log(m.data.qrCodeText)
             } else if (m.event === 'pin-code') {
-                console.log(chalk.rgb(16, 61, 207)('pin code:'))
-                console.log(m.data.formattedCode)
+                console.log(chalk.rgb(16, 61, 207)(m.data.reused ? 'pin code (el mismo de antes):' : 'pin code:'))
+                console.log(chalk.bold(m.data.formattedCode))
+                console.log(chalk.gray('WhatsApp > Dispositivos vinculados > Vincular con el número de teléfono'))
             }
             break
         }
