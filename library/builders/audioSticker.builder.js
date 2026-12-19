@@ -104,6 +104,21 @@ function parseWebp(b) {
     throw new Error('Unsupported WebP chunk')
 }
 
+// Duración (s) de un ogg/opus a partir del granule de la última página y el pre-skip de OpusHead.
+function oggOpusSeconds(buf) {
+    try {
+        const head = buf.indexOf('OpusHead')
+        const preSkip = head >= 0 ? buf.readUInt16LE(head + 10) : 0
+        const last = buf.lastIndexOf('OggS')
+        if (last < 0) return 0
+        const granule = Number(buf.readBigUInt64LE(last + 6))
+        const seconds = (granule - preSkip) / 48000
+        return seconds > 0 ? Math.max(1, Math.round(seconds)) : 0
+    } catch {
+        return 0
+    }
+}
+
 const HKDF_INFO = { audio: 'WhatsApp Audio Keys', sticker: 'WhatsApp Image Keys' }
 
 async function encryptAndUpload(sock, plain, kind) {
@@ -118,6 +133,7 @@ async function encryptAndUpload(sock, plain, kind) {
     const file = Buffer.concat([enc, mac])
     const fileEncSha256 = crypto.createHash('sha256').update(file).digest()
 
+    // os.tmpdir() y no storage/temp: el recolector de basura vacía esa carpeta cada 60 s.
     const tmp = path.join(os.tmpdir(), `as-${kind}-${crypto.randomBytes(8).toString('hex')}.enc`)
     await fs.writeFile(tmp, file)
 
@@ -148,7 +164,6 @@ export async function buildAudioSticker(sock, jid, data = {}) {
 
     const audioInput = await toBuffer(data.audio, 'audio')
     const isOgg = audioInput.subarray(0, 4).toString('ascii') === 'OggS'
-
     const maxSeconds = Number(data.maxSeconds) > 0 ? Number(data.maxSeconds) : 0
     const audioBuf = (isOgg && !maxSeconds) ? audioInput : await toOpus(audioInput, maxSeconds)
     const audioMime = 'audio/ogg; codecs=opus'
@@ -174,6 +189,7 @@ export async function buildAudioSticker(sock, jid, data = {}) {
             fileSha256: a.fileSha256,
             fileEncSha256: a.fileEncSha256,
             fileLength: a.fileLength,
+            seconds: oggOpusSeconds(audioBuf) || undefined,
             mediaKey: a.mediaKey,
             directPath: a.directPath,
             mediaKeyTimestamp: a.mediaKeyTimestamp
@@ -210,7 +226,7 @@ export async function buildAudioSticker(sock, jid, data = {}) {
         message,
         nodes: [],
         info: {
-            audio: { mimetype: audioMime, size: audioBuf.length },
+            audio: { mimetype: audioMime, size: audioBuf.length, seconds: oggOpusSeconds(audioBuf) },
             sticker: { mimetype: 'image/webp', width: webp.width, height: webp.height, isAnimated: webp.isAnimated }
         }
     }
