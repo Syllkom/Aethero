@@ -73,8 +73,9 @@ function runFFmpeg(args, input, timeoutMs = 60000) {
     })
 }
 
-const toOpus = (input) => runFFmpeg([
+const toOpus = (input, seconds) => runFFmpeg([
     '-v', 'error', '-i', 'pipe:0', '-vn', '-map_metadata', '-1',
+    ...(seconds > 0 ? ['-t', String(seconds)] : []),
     '-c:a', 'libopus', '-b:a', '64k', '-ar', '48000', '-ac', '1', '-f', 'ogg', 'pipe:1'
 ], input)
 
@@ -117,7 +118,6 @@ async function encryptAndUpload(sock, plain, kind) {
     const file = Buffer.concat([enc, mac])
     const fileEncSha256 = crypto.createHash('sha256').update(file).digest()
 
-    // os.tmpdir() y no storage/temp: el recolector de basura vacía esa carpeta cada 60 s.
     const tmp = path.join(os.tmpdir(), `as-${kind}-${crypto.randomBytes(8).toString('hex')}.enc`)
     await fs.writeFile(tmp, file)
 
@@ -148,7 +148,9 @@ export async function buildAudioSticker(sock, jid, data = {}) {
 
     const audioInput = await toBuffer(data.audio, 'audio')
     const isOgg = audioInput.subarray(0, 4).toString('ascii') === 'OggS'
-    const audioBuf = isOgg ? audioInput : await toOpus(audioInput)
+
+    const maxSeconds = Number(data.maxSeconds) > 0 ? Number(data.maxSeconds) : 0
+    const audioBuf = (isOgg && !maxSeconds) ? audioInput : await toOpus(audioInput, maxSeconds)
     const audioMime = 'audio/ogg; codecs=opus'
 
     const stickerInput = await toBuffer(data.sticker, 'sticker')
