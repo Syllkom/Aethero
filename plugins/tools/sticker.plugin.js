@@ -4,6 +4,8 @@ import { imageWebp, videoWebp, stickerWebp } from '../../library/media/mediaConv
 
 const DEFAULTS = { packname: 'Aethero', author: 'Aethero by Orwyth' }
 
+const MAX_SECONDS = 10
+
 const AUDIO_TTL = 10 * 60 * 1000
 const audioCache = (global.astkCache ??= new Map())
 
@@ -12,7 +14,7 @@ const sweepAudioCache = () => {
     for (const [key, item] of audioCache) if (item.expires < now) audioCache.delete(key)
 }
 
-async function videoAudioSticker(m, sock, raw) {
+async function videoAudioSticker(m, sock, raw, still = false) {
     try {
         await m.react('wait')
         const msg = raw.message?.ephemeralMessage?.message
@@ -21,10 +23,11 @@ async function videoAudioSticker(m, sock, raw) {
             || raw.message
             || {}
         const seconds = msg.videoMessage?.seconds || 0
-        if (seconds > 10) {
+        if (seconds > MAX_SECONDS) {
             await m.react('error')
-            return m.reply('⚠ El video no debe durar más de 10 segundos.')
+            return m.reply(`⚠ El video no debe durar más de ${MAX_SECONDS} segundos.`)
         }
+        const duration = seconds || MAX_SECONDS
 
         const video = await sock.downloadMedia(raw)
         if (!video?.length) throw new Error('No pude descargar el video.')
@@ -34,14 +37,16 @@ async function videoAudioSticker(m, sock, raw) {
         const options = {
             packname: userConf.packname ?? DEFAULTS.packname,
             author: userConf.author ?? DEFAULTS.author,
-            categories: []
+            categories: [],
+            seconds: duration
         }
 
-        const sticker = await videoWebp(video, options)
+        const sticker = still ? video : await videoWebp(video, options)
         if (!sticker) throw new Error('No pude convertir el video a sticker.')
+        console.log(`[sticker] audio+video: ${seconds || '?'}s -> sticker ${duration}s, webp ${(sticker.length / 1024).toFixed(0)} KB`)
 
         try {
-            await sock.sendMessage(m.chat.id, { audioSticker: { audio: video, sticker } })
+            await sock.sendMessage(m.chat.id, { audioSticker: { audio: video, sticker, maxSeconds: duration } })
         } catch (e) {
             if (/ffmpeg/i.test(e.message)) throw new Error('El video no tiene audio (o no pude leerlo).')
             throw e
@@ -70,7 +75,7 @@ async function audioSticker(m, sock) {
 
     const quotedRaw = m.quoted ? (m.quoted.raw || m.quoted) : null
     const videoRaw = m.quoted?.type === 'videoMessage' ? quotedRaw : (!m.quoted && m.type === 'videoMessage' ? m.raw : null)
-    if (videoRaw) return videoAudioSticker(m, sock, videoRaw)
+    if (videoRaw) return videoAudioSticker(m, sock, videoRaw, ['foto', 'img', 'static'].includes(m.args[1]?.toLowerCase()))
 
     if (m.quoted?.type !== 'audioMessage') {
         return m.reply('Cita un *video* o un *audio* con `.sticker audio`.\n- Video: sticker animado con el audio del video.\n- Audio: sticker con ese audio (puedes guardar uno antes con `.sticker audio save`).')
@@ -133,6 +138,7 @@ export default {
         's set ‹pack›|‹autor›',
         's set reset',
         's audio (citando un video: sticker animado con su audio)',
+        's audio foto (citando un video: sticker estático con su audio)',
         's audio (citando un audio)',
         's audio save (citando un sticker o imagen)',
         'wm ‹pack›|‹autor›',
@@ -314,11 +320,11 @@ export default {
             }
             else if (isVideo) {
                 const duration = targetMsg.videoMessage?.seconds || 0
-                if (duration > 10) {
+                if (duration > MAX_SECONDS) {
                     await m.react('error')
-                    return m.reply('⚠ El video no debe durar más de 10 segundos.')
+                    return m.reply(`⚠ El video no debe durar más de ${MAX_SECONDS} segundos.`)
                 }
-                finalSticker = await videoWebp(mediaBuffer, options)
+                finalSticker = await videoWebp(mediaBuffer, { ...options, seconds: duration || MAX_SECONDS })
             }
             else if (isSticker) {
                 finalSticker = await stickerWebp(mediaBuffer, options)
