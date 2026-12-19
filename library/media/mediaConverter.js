@@ -2,6 +2,7 @@
 import ff from 'fluent-ffmpeg'
 import webp from 'node-webpmux'
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 import { Canvas, loadImage } from '@napi-rs/canvas'
 import { getFFmpegPath } from './ffmpegResolver.js'
@@ -26,53 +27,65 @@ async function imageBufferToWebp(mediaBuffer) {
     return await canvas.toBuffer('image/webp')
 }
 
-async function videoBufferToWebp(mediaBuffer) {
+const WEBP_PROFILES = [
+    { fps: 15, quality: 65 },
+    { fps: 12, quality: 50 },
+    { fps: 10, quality: 40 },
+    { fps: 8, quality: 30 },
+    { fps: 6, quality: 22 }
+]
+const STICKER_MAX_BYTES = 500 * 1024
+
+function encodeWebp(inputFile, outputFile, { fps, quality, seconds }) {
+    const videoFilter = `scale=512:512:force_original_aspect_ratio=decrease,fps=${fps},format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000`
+
     return new Promise((resolve, reject) => {
-        const tempDir = path.join(process.cwd(), 'storage', 'temp')
-        if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true })
-
-        const tempInputFile = path.join(tempDir, `temp_in_${Date.now()}.mp4`)
-        const tempOutputFile = path.join(tempDir, `temp_out_${Date.now()}.webp`)
-
-        fs.writeFileSync(tempInputFile, mediaBuffer)
-
-        const videoFilter = 'scale=512:512:force_original_aspect_ratio=decrease,fps=15,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000'
-
-        ff(tempInputFile)
+        ff(inputFile)
             .outputOptions([
                 '-vcodec', 'libwebp',
                 '-vf', videoFilter,
                 '-loop', '0',
                 '-ss', '00:00:00',
-                '-t', '00:00:05',
+                '-t', String(seconds),
+                '-q:v', String(quality),
                 '-preset', 'default',
                 '-an',
                 '-vsync', '0'
             ])
             .toFormat('webp')
-            .on('error', (err) => {
-                if (fs.existsSync(tempInputFile)) fs.unlinkSync(tempInputFile)
-                if (fs.existsSync(tempOutputFile)) fs.unlinkSync(tempOutputFile)
-                reject(err)
-            })
-            .on('end', () => {
-                try {
-                    const outputBuffer = fs.readFileSync(tempOutputFile)
-                    if (fs.existsSync(tempInputFile)) fs.unlinkSync(tempInputFile)
-                    if (fs.existsSync(tempOutputFile)) fs.unlinkSync(tempOutputFile)
-                    resolve(outputBuffer)
-                } catch (e) {
-                    reject(e)
-                }
-            })
-            .save(tempOutputFile)
+            .on('error', reject)
+            .on('end', resolve)
+            .save(outputFile)
     })
+}
+
+async function videoBufferToWebp(mediaBuffer, { seconds = 10, maxBytes = STICKER_MAX_BYTES } = {}) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stk-'))
+    const input = path.join(dir, 'in.mp4')
+    const output = path.join(dir, 'out.webp')
+
+    try {
+        fs.writeFileSync(input, mediaBuffer)
+
+        let index = seconds > 30 ? 3 : seconds > 10 ? 1 : 0
+        let result = null
+
+        for (; index < WEBP_PROFILES.length; index++) {
+            await encodeWebp(input, output, { ...WEBP_PROFILES[index], seconds })
+            result = fs.readFileSync(output)
+            if (result.length <= maxBytes) break
+        }
+
+        return result
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true })
+    }
 }
 
 async function writeExif(mediaBuffer, metadata = {}, isVideo = false) {
     try {
         const webpBuffer = isVideo 
-            ? await videoBufferToWebp(mediaBuffer) 
+            ? await videoBufferToWebp(mediaBuffer, metadata) 
             : await imageBufferToWebp(mediaBuffer)
 
         const packname = metadata.packname ?? 'Aethero'
