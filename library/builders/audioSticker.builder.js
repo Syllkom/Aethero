@@ -73,10 +73,133 @@ function runFFmpeg(args, input, timeoutMs = 60000) {
     })
 }
 
-const toOpus = (input) => runFFmpeg([
+const OGG_CRC = (() => {
+    const table = new Uint32Array(256)
+    for (let i = 0; i < 256; i++) {
+        let r = (i << 24) >>> 0
+        for (let j = 0; j < 8; j++) r = ((r & 0x80000000) ? ((r << 1) ^ 0x04c11db7) : (r << 1)) >>> 0
+        table[i] = r
+    }
+    return table
+})()
+
+const oggCrc = (buf) => {
+    let crc = 0
+    for (let i = 0; i < buf.length; i++) crc = ((crc << 8) ^ OGG_CRC[((crc >>> 24) ^ buf[i]) & 0xff]) >>> 0
+    return crc
+}
+
+function oggPackets(buf) {
+    const packets = []
+    let pos = 0
+    let partial = []
+    let lastGranule = 0n
+    while (pos + 27 <= buf.length && buf.toString('ascii', pos, pos + 4) === 'OggS') {
+        const nseg = buf[pos + 26]
+        lastGranule = buf.readBigInt64LE(pos + 6)
+        let offset = pos + 27 + nseg
+        for (let i = 0; i < nseg; i++) {
+            const len = buf[pos + 27 + i]
+            partial.push(buf.subarray(offset, offset + len))
+            offset += len
+            if (len < 255) {
+                packets.push(Buffer.concat(partial))
+                partial = []
+            }
+        }
+        pos = offset
+    }
+    return { packets, lastGranule }
+}
+
+function opusPacketSamples(pkt) {
+    if (!pkt.length) return 0
+    const config = pkt[0] >> 3
+    const code = pkt[0] & 3
+    let ms
+    if (config < 12) ms = [10, 20, 40, 60][config % 4]
+    else if (config < 16) ms = [10, 20][config % 2]
+    else ms = [2.5, 5, 10, 20][config % 4]
+    const frames = code === 0 ? 1 : code === 3 ? (pkt[1] & 0x3f) : 2
+    return Math.round(ms * 48 * frames)
+}
+
+function oggPage(packets, { flags = 0, granule = 0n, seq = 0, serial = 0 }) {
+    const segments = []
+    for (const p of packets) {
+        for (let n = p.length; n >= 255; n -= 255) segments.push(255)
+        segments.push(p.length % 255)
+    }
+    const header = Buffer.alloc(27 + segments.length)
+    header.write('OggS', 0, 'ascii')
+    header[5] = flags
+    header.writeBigInt64LE(BigInt(granule), 6)
+    header.writeUInt32LE(serial, 14)
+    header.writeUInt32LE(seq, 18)
+    header[26] = segments.length
+    segments.forEach((v, i) => { header[27 + i] = v })
+    const page = Buffer.concat([header, ...packets])
+    page.writeUInt32LE(oggCrc(page), 22)
+    return page
+}
+
+export function normalizeOpusOgg(raw) {
+    const { packets, lastGranule } = oggPackets(raw)
+    if (packets.length < 3 || packets[0].toString('ascii', 0, 8) !== 'OpusHead') throw new Error('Invalid Ogg/Opus')
+
+    const head = packets[0]
+    const preSkip = head.readUInt16LE(10)
+    const vendor = Buffer.from('WhatsApp')
+    const tags = Buffer.alloc(8 + 4 + vendor.length + 4)
+    tags.write('OpusTags', 0, 'ascii')
+    tags.writeUInt32LE(vendor.length, 8)
+    vendor.copy(tags, 12)
+    tags.writeUInt32LE(0, 12 + vendor.length)
+
+    const pages = [
+        oggPage([head], { flags: 0x02, seq: 0 }),
+        oggPage([tags], { seq: 1 })
+    ]
+
+    const data = packets.slice(2)
+    let seq = 2
+    let group = []
+    let groupBytes = 0
+    let groupSegments = 0
+    let samples = preSkip
+
+    const flush = (last) => {
+        if (!group.length) return
+        pages.push(oggPage(group, {
+            flags: last ? 0x04 : 0,
+            granule: last ? lastGranule : BigInt(samples),
+            seq: seq++
+        }))
+        group = []
+        groupBytes = 0
+        groupSegments = 0
+    }
+
+    data.forEach((pkt, index) => {
+        const segs = Math.floor(pkt.length / 255) + 1
+        if (groupSegments + segs > 255) flush(false)
+        group.push(pkt)
+        groupBytes += pkt.length
+        groupSegments += segs
+        samples += opusPacketSamples(pkt)
+        if (index === data.length - 1) flush(true)
+        else if (groupBytes > 4096) flush(false)
+    })
+
+    return Buffer.concat(pages)
+}
+
+const toOpus = async (input, seconds) => normalizeOpusOgg(await runFFmpeg([
     '-v', 'error', '-i', 'pipe:0', '-vn', '-map_metadata', '-1',
-    '-c:a', 'libopus', '-b:a', '64k', '-ar', '48000', '-ac', '1', '-f', 'ogg', 'pipe:1'
-], input)
+    ...(seconds > 0 ? ['-t', String(seconds)] : []),
+    '-c:a', 'libopus', '-b:a', '40k', '-application', 'audio', '-frame_duration', '120',
+    '-ar', '48000', '-ac', '1', '-f', 'ogg', 'pipe:1'
+], input))
 
 const toWebp = (input) => runFFmpeg([
     '-v', 'error', '-i', 'pipe:0', '-frames:v', '1',
@@ -103,6 +226,20 @@ function parseWebp(b) {
     throw new Error('Unsupported WebP chunk')
 }
 
+function oggOpusSeconds(buf) {
+    try {
+        const head = buf.indexOf('OpusHead')
+        const preSkip = head >= 0 ? buf.readUInt16LE(head + 10) : 0
+        const last = buf.lastIndexOf('OggS')
+        if (last < 0) return 0
+        const granule = Number(buf.readBigUInt64LE(last + 6))
+        const seconds = (granule - preSkip) / 48000
+        return seconds > 0 ? Math.max(1, Math.round(seconds)) : 0
+    } catch {
+        return 0
+    }
+}
+
 const HKDF_INFO = { audio: 'WhatsApp Audio Keys', sticker: 'WhatsApp Image Keys' }
 
 async function encryptAndUpload(sock, plain, kind) {
@@ -117,7 +254,6 @@ async function encryptAndUpload(sock, plain, kind) {
     const file = Buffer.concat([enc, mac])
     const fileEncSha256 = crypto.createHash('sha256').update(file).digest()
 
-    // os.tmpdir() y no storage/temp: el recolector de basura vacía esa carpeta cada 60 s.
     const tmp = path.join(os.tmpdir(), `as-${kind}-${crypto.randomBytes(8).toString('hex')}.enc`)
     await fs.writeFile(tmp, file)
 
@@ -148,7 +284,9 @@ export async function buildAudioSticker(sock, jid, data = {}) {
 
     const audioInput = await toBuffer(data.audio, 'audio')
     const isOgg = audioInput.subarray(0, 4).toString('ascii') === 'OggS'
-    const audioBuf = isOgg ? audioInput : await toOpus(audioInput)
+
+    const maxSeconds = Number(data.maxSeconds) > 0 ? Number(data.maxSeconds) : 0
+    const audioBuf = (isOgg && !maxSeconds) ? audioInput : await toOpus(audioInput, maxSeconds)
     const audioMime = 'audio/ogg; codecs=opus'
 
     const stickerInput = await toBuffer(data.sticker, 'sticker')
@@ -172,6 +310,7 @@ export async function buildAudioSticker(sock, jid, data = {}) {
             fileSha256: a.fileSha256,
             fileEncSha256: a.fileEncSha256,
             fileLength: a.fileLength,
+            seconds: oggOpusSeconds(audioBuf) || undefined,
             mediaKey: a.mediaKey,
             directPath: a.directPath,
             mediaKeyTimestamp: a.mediaKeyTimestamp
@@ -208,7 +347,7 @@ export async function buildAudioSticker(sock, jid, data = {}) {
         message,
         nodes: [],
         info: {
-            audio: { mimetype: audioMime, size: audioBuf.length },
+            audio: { mimetype: audioMime, size: audioBuf.length, seconds: oggOpusSeconds(audioBuf) },
             sticker: { mimetype: 'image/webp', width: webp.width, height: webp.height, isAnimated: webp.isAnimated }
         }
     }
