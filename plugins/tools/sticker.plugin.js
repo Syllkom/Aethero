@@ -4,7 +4,7 @@ import { imageWebp, videoWebp, stickerWebp } from '../../library/media/mediaConv
 
 const DEFAULTS = { packname: 'Aethero', author: 'Aethero by Orwyth' }
 
-const MAX_SECONDS = 10
+const MAX_SECONDS = 60
 
 const AUDIO_TTL = 10 * 60 * 1000
 const audioCache = (global.astkCache ??= new Map())
