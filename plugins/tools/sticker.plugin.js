@@ -14,7 +14,7 @@ const sweepAudioCache = () => {
     for (const [key, item] of audioCache) if (item.expires < now) audioCache.delete(key)
 }
 
-async function videoAudioSticker(m, sock, raw) {
+async function videoAudioSticker(m, sock, raw, still = false) {
     try {
         await m.react('wait')
         const msg = raw.message?.ephemeralMessage?.message
@@ -41,7 +41,7 @@ async function videoAudioSticker(m, sock, raw) {
             seconds: duration
         }
 
-        const sticker = await videoWebp(video, options)
+        const sticker = still ? video : await videoWebp(video, options)
         if (!sticker) throw new Error('No pude convertir el video a sticker.')
         console.log(`[sticker] audio+video: ${seconds || '?'}s -> sticker ${duration}s, webp ${(sticker.length / 1024).toFixed(0)} KB`)
 
@@ -75,7 +75,7 @@ async function audioSticker(m, sock) {
 
     const quotedRaw = m.quoted ? (m.quoted.raw || m.quoted) : null
     const videoRaw = m.quoted?.type === 'videoMessage' ? quotedRaw : (!m.quoted && m.type === 'videoMessage' ? m.raw : null)
-    if (videoRaw) return videoAudioSticker(m, sock, videoRaw)
+    if (videoRaw) return videoAudioSticker(m, sock, videoRaw, ['foto', 'img', 'static'].includes(m.args[1]?.toLowerCase()))
 
     if (m.quoted?.type !== 'audioMessage') {
         return m.reply('Cita un *video* o un *audio* con `.sticker audio`.\n- Video: sticker animado con el audio del video.\n- Audio: sticker con ese audio (puedes guardar uno antes con `.sticker audio save`).')
@@ -138,6 +138,7 @@ export default {
         's set ‹pack›|‹autor›',
         's set reset',
         's audio (citando un video: sticker animado con su audio)',
+        's audio foto (citando un video: sticker estático con su audio)',
         's audio (citando un audio)',
         's audio save (citando un sticker o imagen)',
         'wm ‹pack›|‹autor›',
