@@ -4,6 +4,8 @@ import { imageWebp, videoWebp, stickerWebp } from '../../library/media/mediaConv
 
 const DEFAULTS = { packname: 'Aethero', author: 'Aethero by Orwyth' }
 
+const MAX_SECONDS = 60
+
 const AUDIO_TTL = 10 * 60 * 1000
 const audioCache = (global.astkCache ??= new Map())
 
@@ -21,10 +23,11 @@ async function videoAudioSticker(m, sock, raw) {
             || raw.message
             || {}
         const seconds = msg.videoMessage?.seconds || 0
-        if (seconds > 10) {
+        if (seconds > MAX_SECONDS) {
             await m.react('error')
-            return m.reply('⚠ El video no debe durar más de 10 segundos.')
+            return m.reply(`⚠ El video no debe durar más de ${MAX_SECONDS} segundos.`)
         }
+        const duration = seconds || MAX_SECONDS
 
         const video = await sock.downloadMedia(raw)
         if (!video?.length) throw new Error('No pude descargar el video.')
@@ -34,14 +37,16 @@ async function videoAudioSticker(m, sock, raw) {
         const options = {
             packname: userConf.packname ?? DEFAULTS.packname,
             author: userConf.author ?? DEFAULTS.author,
-            categories: []
+            categories: [],
+            seconds: duration
         }
 
         const sticker = await videoWebp(video, options)
         if (!sticker) throw new Error('No pude convertir el video a sticker.')
+        console.log(`[sticker] audio+video: ${seconds || '?'}s -> sticker ${duration}s, webp ${(sticker.length / 1024).toFixed(0)} KB`)
 
         try {
-            await sock.sendMessage(m.chat.id, { audioSticker: { audio: video, sticker } })
+            await sock.sendMessage(m.chat.id, { audioSticker: { audio: video, sticker, maxSeconds: duration } })
         } catch (e) {
             if (/ffmpeg/i.test(e.message)) throw new Error('El video no tiene audio (o no pude leerlo).')
             throw e
@@ -314,11 +319,11 @@ export default {
             }
             else if (isVideo) {
                 const duration = targetMsg.videoMessage?.seconds || 0
-                if (duration > 10) {
+                if (duration > MAX_SECONDS) {
                     await m.react('error')
-                    return m.reply('⚠ El video no debe durar más de 10 segundos.')
+                    return m.reply(`⚠ El video no debe durar más de ${MAX_SECONDS} segundos.`)
                 }
-                finalSticker = await videoWebp(mediaBuffer, options)
+                finalSticker = await videoWebp(mediaBuffer, { ...options, seconds: duration || MAX_SECONDS })
             }
             else if (isSticker) {
                 finalSticker = await stickerWebp(mediaBuffer, options)
