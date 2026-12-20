@@ -500,10 +500,10 @@ export class AIRich extends BaseBuilder {
         const { text: extractedText, inline_entities } = extractIE(text, { hyperlink, citation, latex })
         const section = AIRich.newLayout('Single', {
             text: extractedText,
-            ...(inline_entities.length && { inline_entities }),
+            ...((inline_entities.length || /==.+?==/s.test(text)) && { inline_entities }),
             __typename: 'GenAIMarkdownTextUXPrimitive'
         })
-        const submessages = [{ messageType: 2, messageText: text }]
+        const submessages = [{ messageType: 2, messageText: text.replace(/==(.+?)==/gs, '$1') }]
         return this._addContent(section, submessages, { id, replace, insertAt })
     }
 
@@ -518,7 +518,6 @@ export class AIRich extends BaseBuilder {
         return this._addContent(section, submessages, { id, replace, insertAt })
     }
 
-    // ---- HTML helpers: carrusel de precios y reproductor de audio (primitivas HTML) ----
     static async #toDataUri(src, fallbackMime, maxBytes = 3 * 1024 * 1024) {
         if (!src) return ''
         if (typeof src === 'string' && src.startsWith('data:')) return src
@@ -540,34 +539,81 @@ export class AIRich extends BaseBuilder {
         return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
     }
 
-    async addPriceCarousel(items = [], { hint = 'desliza a la derecha', interval = 4, id, replace, insertAt } = {}) {
-        const list = (Array.isArray(items) ? items : [items]).slice(0, 8)
+    async addPriceCarousel(items = [], { seconds = 4, id, replace, insertAt } = {}) {
+        const list = (Array.isArray(items) ? items : [items]).slice(0, 6)
         if (!list.length) throw new TypeError('addPriceCarousel necesita al menos un item')
         const esc = AIRich.#esc
         const imgs = await Promise.all(list.map((it) => AIRich.#toDataUri(it.image, 'image/jpeg').catch(() => '')))
         const n = list.length
-        const cards = list.map((it, i) => `<div class="card"><div class="photo" style="background-image:url('${imgs[i]}')"></div><div class="info">${it.brand ? `<div class="brand">${esc(it.brand)}</div>` : ''}<div class="title">${esc(it.title)}</div><div class="prices"><span class="price">${esc(it.price)}</span>${it.oldPrice ? `<s class="old">${esc(it.oldPrice)}</s>` : ''}</div></div></div>`).join('')
-        const html = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-*{box-sizing:border-box;margin:0}body{font-family:system-ui,sans-serif;background:transparent;color:#111}
-.wrap{overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
-.track{display:flex;gap:12px;width:max-content;padding:4px}
-.card{width:260px;scroll-snap-align:start;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18)}
-.photo{height:170px;background-size:cover;background-position:center;background-color:#ddd}
-.info{padding:10px 12px 12px}.brand{font-size:12px;color:#667;margin-bottom:2px}.title{font-size:15px;font-weight:600;line-height:1.25}
-.prices{margin-top:6px;display:flex;gap:8px;align-items:baseline}.price{font-size:18px;font-weight:700;color:#0a7a3d}.old{font-size:13px;color:#999}
-.hint{text-align:center;font-size:12px;color:#889;margin-top:6px}
-</style></head><body><div class="wrap"><div class="track">${cards}</div></div>${n > 1 && hint ? `<div class="hint">${esc(hint)} &rarr;</div>` : ''}</body></html>`
+        const loop = n > 1
+        const total = loop ? n + 1 : 1
+        const slide = (it, i) => `<div class="slide"><div class="card"><div class="photo" style="background-image:url('${imgs[i]}')"></div>${it.brand ? `<div class="brand">&#9679; ${esc(it.brand)}</div>` : ''}<div class="title">${esc(it.title)}</div><div class="prices"><span class="new-price">${esc(it.price)}</span>${it.oldPrice ? `<span class="old-price">${esc(it.oldPrice)}</span>` : ''}</div></div></div>`
+        const slides = list.map(slide).join('') + (loop ? slide(list[0], 0) : '')
+        const step = 100 / total
+        const hold = 88 / n
+        const frames = list.map((_, i) => `${(i * 100 / n).toFixed(2)}%,${(i * 100 / n + hold).toFixed(2)}%{transform:translateX(-${(i * step).toFixed(3)}%)}`)
+        frames.push(`100%{transform:translateX(-${(n * step).toFixed(3)}%)}`)
+        const html = `<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:transparent!important;color:#fff;font-family:Arial,sans-serif}
+body{padding:6px 0}
+.viewport{width:100%;max-width:420px;margin:0 auto;overflow:hidden}
+.track{display:flex;width:${total * 100}%;${loop ? `animation:slide ${seconds * n}s infinite;` : ''}}
+.slide{flex:0 0 ${step}%;width:${step}%;padding:0 10px}
+.card{background:#20292c;border-radius:12px;padding:9px}
+.photo{width:100%;height:170px;border-radius:11px;background-position:center;background-size:cover;background-repeat:no-repeat;background-color:#303638;margin-bottom:10px}
+.brand{font-size:13px;color:#aeb7ba;margin-bottom:6px}
+.title{font-size:17px;line-height:1.35;font-weight:bold;color:#fff;margin-bottom:8px;overflow-wrap:anywhere}
+.prices{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.new-price{color:#fff;font-size:17px}
+.old-price{color:#92999b;font-size:14px;text-decoration:line-through}
+@keyframes slide{${frames.join(';')}}
+</style>
+<div class="viewport"><div class="track">${slides}</div></div>`
         return this.addHtml(html, { id, replace, insertAt })
     }
 
-    async addAudioPlayer(audio, { title = 'Audio', subtitle = '', mimetype = 'audio/mpeg', maxBytes = 3 * 1024 * 1024, id, replace, insertAt } = {}) {
-        const esc = AIRich.#esc
+    async addAudioPlayer(audio, { mimetype = 'audio/webm', loop = true, volume = 0.35, maxBytes = 3 * 1024 * 1024, id, replace, insertAt } = {}) {
+        const vol = Math.min(1, Math.max(0, Number(volume) || 0.35))
         const src = await AIRich.#toDataUri(audio, mimetype, maxBytes)
-        const html = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-*{box-sizing:border-box;margin:0}body{font-family:system-ui,sans-serif;background:transparent}
-.p{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:16px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18)}
-.t{font-size:15px;font-weight:600;color:#111}.s{font-size:12px;color:#667}audio{width:100%}
-</style></head><body><div class="p"><div class="t">${esc(title)}</div>${subtitle ? `<div class="s">${esc(subtitle)}</div>` : ''}<audio controls preload="metadata" src="${src}"></audio></div></body></html>`
+        const html = `<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>*{box-sizing:border-box;margin:0;padding:0}html,body{background:transparent!important}body{height:1px;overflow:hidden}</style>
+<div style="height:1px"></div>
+<script>
+(function(){
+var URI='${src}';
+var ctx=null,buffer=null,node=null,ready=false,playing=false;
+function getCtx(){var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;if(!ctx)ctx=new AC();return ctx}
+function decode(c,ab){return new Promise(function(res,rej){var d=false;function ok(b){if(!d){d=true;res(b)}}function bad(e){if(!d){d=true;rej(e)}}try{var r=c.decodeAudioData(ab,ok,bad);if(r&&typeof r.then==='function')r.then(ok,bad)}catch(e){bad(e)}})}
+function toAB(u){var bin=atob(u.slice(u.indexOf(',')+1));var b=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return b.buffer}
+async function start(){if(!ready||playing)return;try{var c=getCtx();if(!c)return;if(c.state!=='running')await c.resume();if(c.state!=='running')return;var s=c.createBufferSource();s.buffer=buffer;s.loop=${loop ? 'true' : 'false'};var g=c.createGain();g.gain.value=${vol};s.connect(g);g.connect(c.destination);s.onended=function(){if(node===s){node=null;playing=false${loop ? ';start()' : ''}}};s.start(0);node=s;playing=true}catch(e){}}
+async function init(){try{var c=getCtx();if(!c)return;buffer=await decode(c,toAB(URI));ready=true;await start()}catch(e){}}
+['click','touchstart','pointerdown'].forEach(function(ev){document.addEventListener(ev,function(){if(ready&&!playing)start()},{passive:true})});
+init();
+window.addEventListener('beforeunload',function(){try{if(node)node.stop();if(ctx)ctx.close()}catch(e){}});
+})();
+</script>`
+        return this.addHtml(html, { id, replace, insertAt })
+    }
+
+    addAlert(messages, { delay = 800, gap = 400, id, replace, insertAt } = {}) {
+        const list = (Array.isArray(messages) ? messages : [messages])
+            .map((t) => String(t ?? '')).filter(Boolean).slice(0, 10).map((t) => t.slice(0, 500))
+        if (!list.length) throw new TypeError('addAlert necesita al menos un texto')
+        const data = JSON.stringify(list).split('<').join('\\u003c').split(String.fromCharCode(0x2028)).join('\\u2028').split(String.fromCharCode(0x2029)).join('\\u2029')
+        const d = Math.max(0, Number(delay) || 0), g = Math.max(0, Number(gap) || 0)
+        const html = `<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>*{margin:0;padding:0}html,body{background:transparent!important}body{height:1px;overflow:hidden}</style>
+<div style="height:1px"></div>
+<script>
+(function(){
+var L=${data},i=0;
+function next(){if(i<L.length){alert(L[i++]);setTimeout(next,${g})}}
+function go(){setTimeout(next,${d})}
+if(document.readyState==='loading')window.addEventListener('DOMContentLoaded',go);else go();
+})();
+</script>`
         return this.addHtml(html, { id, replace, insertAt })
     }
 
@@ -799,7 +845,6 @@ export class AIRich extends BaseBuilder {
         return this._addContent(section, submessage, { id, replace, insertAt })
     }
 
-    /** Mezcla campos extra en messageContextInfo.botMetadata (capabilityMetadata, richResponseSourcesMetadata, botMessageOriginMetadata...). */
     setBotMetadata(obj) {
         if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) throw new TypeError('botMetadata must be a plain object')
         this._botMetadata = { ...(this._botMetadata || {}), ...obj }
@@ -823,6 +868,107 @@ export class AIRich extends BaseBuilder {
         const section = AIRich.newLayout('Single', { text, variant, __typename: 'GenAILabelPrimitive' })
         const submessage = { messageType: 2, messageText: text }
         return this._addContent(section, submessage, { id, replace, insertAt })
+    }
+
+    static #mapHours(hours) {
+        const time = (v) => String(v).replace(':', '').padStart(4, '0')
+        const day = (d, entry) => ({ open: { day: d, time: time(entry.open) }, close: { day: d, time: time(entry.close) } })
+        if (!hours) return []
+        if (hours === true || hours === '24h') return [0, 1, 2, 3, 4, 5, 6].map((d) => day(d, { open: '0000', close: '2359' }))
+        if (Array.isArray(hours)) return hours.flatMap((entry, d) => (entry ? [day(d, entry)] : []))
+        if (hours.open && hours.close) return [0, 1, 2, 3, 4, 5, 6].map((d) => day(d, hours))
+        throw new TypeError('hours invalido: usa true, { open, close } o un arreglo de 7 dias')
+    }
+
+    static #mapIsOpen(hours, timezone) {
+        try {
+            const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date())
+            const get = (type) => parts.find((p) => p.type === type)?.value
+            const d = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'))
+            const now = Number(get('hour')) * 100 + Number(get('minute'))
+            const today = hours.find((h) => h.open.day === d)
+            return Boolean(today) && now >= Number(today.open.time) && now <= Number(today.close.time)
+        } catch {
+            return false
+        }
+    }
+
+    static #mapUrl(lat, lon, { zoom, language, size, dark }) {
+        const at = `${lat}%2C${lon}`
+        return `https://external.xx.fbcdn.net/static_map.php?v=2004&osm_provider=2&size=${size}&language=${language}&scale=2&zoom=${zoom}&center=${at}&marker_list[0]=${at}${dark ? '&theme=dark' : ''}`
+    }
+
+    addMap(places, { zoom = 13, language = 'es_CO', size = '600x400', hyperlink = true, citation = true, latex = true, id, replace, insertAt } = {}) {
+        const list = Array.isArray(places) ? places : [places]
+        if (!list.length) throw new TypeError('addMap necesita al menos un lugar')
+
+        const sections = []
+        const submessages = []
+
+        for (const place of list) {
+            if (!place || typeof place !== 'object') throw new TypeError('Cada lugar debe ser un objeto')
+            if (typeof place.name !== 'string' || !place.name) throw new TypeError('El lugar necesita "name"')
+            const lat = Number(place.latitude)
+            const lon = Number(place.longitude)
+            if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+                throw new TypeError(`Coordenadas invalidas en "${place.name}"`)
+            }
+
+            const address = typeof place.address === 'string' ? { street: place.address } : (place.address || {})
+            const hours = AIRich.#mapHours(place.hours)
+            const timezone = place.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
+            const caption = typeof place.caption === 'string' ? place.caption : ''
+            const plainCaption = caption.replace(/==(.+?)==/gs, '$1')
+
+            const item = {
+                id: String(place.id ?? (BigInt('0x' + crypto.randomBytes(7).toString('hex')) % 9000000000000000n + 1000000000000000n)),
+                name: place.name,
+                description: place.description ?? '',
+                address: {
+                    country: address.country ?? '',
+                    locality: address.locality ?? '',
+                    postal_code: address.postal_code ?? '',
+                    region: address.region ?? '',
+                    street_address: address.street ?? address.street_address ?? ''
+                },
+                location: { latitude: lat, longitude: lon },
+                category: { category_id: '273819889375819', display_name: place.category ?? 'Landmark & Historical Place' },
+                ...(hours.length && {
+                    ...(AIRich.#mapIsOpen(hours, timezone) && { opening_status: 'OPEN' }),
+                    opening_hours: hours,
+                    timezone
+                }),
+                item_type: 'PLACE'
+            }
+
+            if (caption) {
+                const { text, inline_entities } = extractIE(caption, { hyperlink, citation, latex })
+                sections.push(AIRich.newLayout('Single', {
+                    text,
+                    ...((inline_entities.length || /==.+?==/s.test(caption)) && { inline_entities }),
+                    __typename: 'GenAIMarkdownTextUXPrimitive'
+                }))
+                submessages.push({ messageType: 2, messageText: plainCaption })
+            }
+
+            sections.push(AIRich.newLayout('Single', {
+                items: [item],
+                static_map: {
+                    default_url: AIRich.#mapUrl(lat, lon, { zoom, language, size, dark: false }),
+                    dark_theme_url: AIRich.#mapUrl(lat, lon, { zoom, language, size, dark: true })
+                },
+                map_query_status: 'FETCHED',
+                motivation: place.motivation ?? (plainCaption || place.name),
+                __typename: 'GenAIMapPrimitive'
+            }))
+            submessages.push({ messageType: 2, messageText: place.name })
+        }
+
+        if (replace !== undefined && replace !== null && replace !== '' && sections.length > 1) {
+            throw new TypeError('addMap con "replace" solo admite un lugar sin caption')
+        }
+
+        return this._addContent(sections, submessages, { id, replace, insertAt })
     }
 
     addEmbeddedScreen(title, tabs = [], { contentType = 'FOAEmbeddedScreenContentTabbed' } = {}) {
