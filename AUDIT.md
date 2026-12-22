@@ -59,3 +59,47 @@ Documentados como ⚠️ en las guías; conviene decidir si se arreglan:
 - Dos construcciones en paralelo funcionan; un mensaje normal se codifica idéntico antes y después del parche.
 - **No probado:** entrega y renderizado reales en WhatsApp.
 - El builder envía **WebP animados sin reconvertir** (se sube el mismo archivo, `isAnimated: true`). Verificado offline: el tamaño subido coincide con el original cifrado. **No probado en WhatsApp:** cómo se muestra un sticker animado con audio.
+
+## Actualización de diciembre de 2026
+
+Revisión de la documentación contra los commits del 25 de noviembre al 19 de diciembre.
+
+### Documentación añadida o reescrita
+
+- `docs/muse.md` (nuevo): `AIMuse` (`library/builders/aiMuse.builder.js`), adjuntos y conversión de Markdown.
+- `docs/pairing.md` (nuevo): flujo del código de 8 dígitos (`core/library/pairing.js`), `config.platform` y `scripts/patch-baileys.mjs`.
+- `docs/subbots.md` (reescrito): la API antigua (`spawnSubbot({ connectType, phoneNumber })`, `InstancesActive`, `getInstance`, `destroyInstance`) ya no existe; ahora es el `Manager` de `baileys-ipc-rewrite` con `auth: { mode }`. Payloads de eventos contrastados con su código fuente.
+- `docs/builders-reference.md`: AIRich con `addMap`, `addAlert`, `addAudioPlayer`, `addPriceCarousel`, `addLabel`, `addEmbeddedScreen`, `set*`; resaltado `==texto==` (ya sin llaves); sección 6.17 reescrita (Ogg al estilo WhatsApp, `maxSeconds`, `videoWebp` con `seconds`/`maxBytes` y perfiles); 6.18 Muse.
+- `docs/architecture.md`: errores no controlados (`unhandledRejection` solo se registra; `uncaughtException` y 428/774 terminan el hijo), `GroupCache`, `ownEcho`, `safeUrl`.
+- `docs/handlers.md`, `message-object.md`, `storage-and-auth.md`, `configuration.md`, `getting-started.md`, `troubleshooting.md`, `socket-api.md`, README y índice actualizados.
+
+### Datos que estaban desactualizados
+
+| Documentación anterior | Realidad |
+|---|---|
+| Resaltado `=={texto}==` | `==texto==` (sin llaves), comprobado con un mensaje real de WhatsApp. |
+| `spawnSubbot(id, { connectType, phoneNumber })` | `spawnSubbot(id, { auth: { mode: 'qr' \| 'pairing', phone } })`. |
+| El recolector de basura vacía `storage/temp` cada 60 s | Revisa cada 60 s y borra solo archivos de más de 10 min. |
+| Un error no capturado en una promesa termina el hijo (`Tumba la casa mami`) | `unhandledRejection` solo se registra; 428/774 llaman a `process.exit(1)`. |
+| `videoWebp` corta a 5 s | `seconds` configurable (10 por defecto) y compresión adaptativa. |
+| `audioSticker`: conversión Opus 64 kbps | Opus 40 kbps con paquetes de 120 ms y reempaquetado Ogg al estilo WhatsApp. |
+| Metadatos de grupo: caché simple de 5 min | `GroupCache`: 5 min frescos, 15 min utilizables, refresco en segundo plano. |
+| Baileys en `latest` / `^7.2.1` | Recomendado fijar versión exacta (`7.2.4`). |
+| Node ≥ 22.5 | ≥ 22.13 (`engines` de `package.json` dice ≥ 23.13.0, ver hallazgos). |
+
+### Nuevos hallazgos de código (decidir si se arreglan)
+
+9. `package.json` declara `engines.node >= 23.13.0`, pero la descripción y el README dicen 22.13 y `node:sqlite` funciona desde 22.13.
+10. `@whiskeysockets/baileys` sigue con rango `^7.2.1`; una versión nueva puede cambiar el emparejamiento (ya ocurrió con 7.2.4).
+11. `config.js` incluye un número real en `userRoles` y `platform: 'android'` por defecto.
+12. `@napi-rs/canvas` no carga en Termux de 32 bits y no hay respaldo.
+13. `core/library/safeUrl.js` está implementado pero ningún archivo del framework lo usa todavía.
+14. `AIMuse` no sobrescribe `buildEdit`/`sendEdit` de AIRich.
+15. El comentario de `library/media/mediaConverter.js` aún dice que `storage/temp` se vacía cada 60 s (ya no es así).
+
+### Sin verificar contra WhatsApp real
+
+- Que el sticker con audio de **video** se reproduzca con el Ogg reempaquetado (verificado offline: CRC, duración y PCM decodificado idénticos a una nota de voz real).
+- Mapas con coordenadas arbitrarias y lugares sin horario (el formato coincide con un volcado real, pero con otros datos no se ha probado).
+- Todo `AIMuse` (documentado desde el código).
+- `setMemberLabel`, `addBottomSheet`, `addFullScreenApp`.

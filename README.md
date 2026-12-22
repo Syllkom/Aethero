@@ -39,10 +39,10 @@ npm install
 npm start
 ```
 
-En el primer arranque eliges vincular por **QR** o por **código de 8 dígitos**. La sesión se guarda en `storage/` y no se vuelve a pedir.
+En el primer arranque eliges vincular por **QR** o por **código de 8 dígitos** (el código se mantiene si la conexión se reinicia mientras lo escribes). La sesión se guarda en `storage/` y no se vuelve a pedir. Más en [Vinculación](docs/pairing.md).
 
 > [!NOTE]
-> Funciona igual en Linux, macOS, Windows y Android con Termux (`pkg install git nodejs ffmpeg`). Ya no hace falta una rama aparte para Android.
+> Funciona igual en Linux, macOS, Windows y Android con Termux (`pkg install git nodejs ffmpeg`). Ya no hace falta una rama aparte para Android: pon `platform: 'android'` en `config.js` para vincular como dispositivo Android. Ojo: `@napi-rs/canvas` no tiene binario para Termux de 32 bits.
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
@@ -102,7 +102,7 @@ El detalle de cada paso, con sus prioridades exactas, está plegado aquí abajo.
 
 ## Documentación
 
-Toda la documentación técnica está en [`docs/`](docs/README.md), escrita a partir del código y probada.
+Toda la documentación técnica está en [`docs/`](docs/README.md), escrita a partir del código. Los fragmentos marcados con ✅ se contrastaron con el código; los marcados con ⚠️ conviene probarlos antes de depender de ellos.
 
 <table>
   <tr>
@@ -124,6 +124,11 @@ Toda la documentación técnica está en [`docs/`](docs/README.md), escrita a pa
     <td valign="top"><a href="docs/configuration.md"><b>Configuración</b></a><br><sub>Opciones de <code>config.js</code>.</sub></td>
     <td valign="top"><a href="docs/storage-and-auth.md"><b>Almacenamiento y sesión</b></a><br><sub>Dónde se guardan los datos.</sub></td>
     <td valign="top"><a href="docs/troubleshooting.md"><b>Solución de problemas</b></a><br><sub>Errores comunes y cómo resolverlos.</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><a href="docs/pairing.md"><b>Vinculación</b></a><br><sub>QR, código de 8 dígitos y Android.</sub></td>
+    <td valign="top"><a href="docs/muse.md"><b>Muse</b></a><br><sub>Mensajes Muse con audio, imagen, video y documentos.</sub></td>
+    <td valign="top"></td>
   </tr>
 </table>
 
