@@ -34,12 +34,33 @@ Consecuencia: un fallo grave en el hijo no tumba al supervisor. Pero ⚠️ el p
 
 | Grupo | Códigos de Baileys | Qué ocurre |
 |---|---|---|
-| Reintentable | `restartRequired`, `connectionLost`, `connectionClosed` (428), `unavailableService`, `timedOut` | Emite `restart`; `main.js` llama a `mainBot.restart()` (espera 2 s y reconecta con la sesión guardada). |
+| Reintentable | `restartRequired`, `connectionLost`, `connectionClosed` (428), `unavailableService`, `timedOut` | Emite `restart`; `main.js` llama a `mainBot.restart()` (espera 2 s y reconecta con la sesión guardada, con las mismas opciones de conexión `connOptions`). |
 | Sesión terminada | `loggedOut`, `badSession`, `multideviceMismatch`, `forbidden` | Cierra el socket y **borra `storage/creds`**. Hay que vincular de nuevo. |
 | Reemplazada | `connectionReplaced` | Cierra el socket sin borrar credenciales (otra instancia usa la sesión). |
 | Otro | cualquier otro código | Emite `error`; si es 428 se reconecta igual que en el primer grupo. |
 
-**Segunda capa.** Si el pipeline de handlers lanza un error con `statusCode 774` o `output.statusCode 428`, `main.js` lanza `Error('Tumba la casa mami')` a propósito. Ese error sale de un listener asíncrono, queda como *unhandled rejection* y termina el proceso hijo, tras lo cual el padre lo relanza. ⚠️ Depende de que Node trate las rechazos no capturados como fatales (comportamiento por defecto desde Node 15).
+**Errores no controlados** ✅ (`core/main.js`):
+
+| Situación | Qué ocurre |
+|---|---|
+| `unhandledRejection` | Se registra (`[unhandledRejection]`) y el proceso **sigue**. Ya no termina el hijo. |
+| `uncaughtException` | Se registra y el hijo termina con `process.exit(1)`; el padre lo relanza. |
+| El pipeline lanza un error con `statusCode 774` o `output.statusCode 428` | `main.js` registra `conexion perdida (428/774)` y llama a `process.exit(1)` (antes lanzaba `Error('Tumba la casa mami')`). El padre relanza el hijo. |
+| Cualquier otro error del pipeline | Se registra (`main.js …`) y se pasa al siguiente mensaje. |
+
+## Cachés y protecciones del núcleo ✅
+
+Piezas pequeñas de `core/library/` que evitan trabajo repetido o bucles:
+
+| Archivo | Qué hace |
+|---|---|
+| `groupCache.js` | `GroupCache`: caché de metadatos de grupo por socket. **Fresca 5 min**, **utilizable hasta 15 min** (pasado ese tiempo se descarta), máx. 500 grupos, y las cargas simultáneas del mismo grupo se unifican. `waClient.js` la entrega a Baileys como `cachedGroupMetadata` (solo datos frescos), para que enviar a un grupo no consulte a WhatsApp cada vez. |
+| `ownEcho.js` | Recuerda 5 min (máx. 5000) los IDs de mensajes que envió el propio bot (`markSent`). `isOwnEcho(id)` permite ignorar su eco; `isStale(timestamp, 120)` descarta mensajes atrasados. Los usan el pipeline principal y el de sub-bots. |
+| `safeUrl.js` | Descargas seguras (`assertPublicUrl`, `safeDownload`, `isPrivateIp`): solo `http(s)`, sin credenciales en la URL, rechaza `localhost`, redes privadas, CGNAT, link-local y metadatos cloud, **también tras resolver DNS y en cada redirección** (máx. 3), con tope de tamaño (25 MB) y de tiempo (20 s). Úsalo en tus plugins para URLs que escribe el usuario (evita SSRF); el framework no lo llama por sí mismo. |
+| `pairing.js` | Código de 8 dígitos robusto. Ver [Vinculación](pairing.md). |
+| `subbotManager.js` | `Manager` de `baileys-ipc` + pipeline de sub-bots. Ver [Sub-bots](subbots.md). |
+
+La versión de WhatsApp Web que usa el socket se resuelve al arrancar con `fetchLatestWaWebVersion()`; si falla, se usa `fetchLatestBaileysVersion()`.
 
 ## Registro de módulos y hot-reload
 

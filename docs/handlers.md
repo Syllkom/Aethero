@@ -7,7 +7,7 @@ Un handler es un paso del pipeline. Todos los mensajes pasan por los handlers ha
 | `priority` | Archivo | Qué hace |
 |---|---|---|
 | `0.02` | `m.content.handler.js` | Añade `m.content` (y `m.quoted.content`). |
-| `0.05` | `m.chat.handler.js` | Añade `m.chat` y sus acciones. Carga metadatos del grupo (caché de 5 min). |
+| `0.05` | `m.chat.handler.js` | Añade `m.chat` y sus acciones. Los metadatos del grupo salen de `GroupCache` (fresca 5 min, hasta 15 min con refresco en segundo plano) y de `savedMetadata` como respaldo. |
 | `0.10` | `m.bot.handler.js` | Añade `m.bot`. |
 | `0.12` | `m.sender.handler.js` | Añade `m.sender` y sincroniza roles. |
 | `0.13` | `m.reaction.handler.js` | Ejecuta [plugins de reacción](plugins.md#reacción) y corta el pipeline. |
@@ -15,12 +15,16 @@ Un handler es un paso del pipeline. Todos los mensajes pasan por los handlers ha
 | `1.1` | `quoted.chat.handler.js` | Añade `m.quoted.chat`. |
 | `1.2` | `quoted.sender.handler.js` | Añade `m.quoted.sender`. |
 | `1.5` | `m.pre.parser.handler.js` | Ejecuta [flujos de respuesta](reply-flows.md). |
-| `1.8` | `func.before.handler.js` | Ejecuta plugins `before: true`. |
+| `1.8` | `func.before.handler.js` | **Primero ignora a los usuarios baneados** (salvo `root`/`owner`) y luego ejecuta los plugins `before: true`. |
 | `1.9` | `func.stubtype.handler.js` | Ejecuta plugins `stubtype: true`. |
 | `2.21` | `func.log.handler.js` | Imprime el mensaje en consola (si `silentConsole` es `false`). |
 | `Infinity` | `func.plugins.handler.js` | Parsea el comando y ejecuta el plugin. |
 
 Orden de disponibilidad: lo que añade un handler solo existe para los de **mayor** prioridad. Ejemplo: `m.reply` (0.15) no existe aún en `m.reaction.handler.js` (0.13).
+
+### Bloqueo de baneados ✅
+
+Antes de ejecutar ningún middleware, `func.before.handler.js` consulta `await m.sender.db()`; si `banned` es `true` y el remitente **no** tiene rol `root` ni `owner`, pone `control.end = true`. Consecuencias: un usuario baneado no ejecuta comandos ni middlewares (tampoco antilink, etc.), pero los handlers de prioridad menor (0.02–1.5, incluidos los flujos de respuesta) sí se ejecutan. Si la consulta falla, se ignora y el mensaje sigue. Se marca con `m.setBan(jid, true)`.
 
 ## Escribir un handler
 

@@ -4,11 +4,12 @@ Toda la configuración está en `config.js` (raíz). Se ejecuta **una vez** en e
 
 ## `global.config` ✅
 
-Valores por defecto actuales de la rama `framework`:
+Valores actuales de la rama `framework` (`config.js`):
 
 | Clave | Por defecto | Efecto |
 |---|---|---|
 | `name` | `"Aethero"` | Nombre del bot; aparece como pie `@Aethero` en las respuestas interactivas. |
+| `platform` | `'default'` (en `config.js` viene `'android'`) | Con `'android'` el bot se vincula como dispositivo Android (`browser = ['Android','Chrome','14.0.0']`); requiere el parche de `postinstall`. Ver [Vinculación](pairing.md#vincular-como-android-configplatform). ⚠️ Cambiarlo con una sesión ya creada no la migra: vuelve a vincular. |
 | `prefixes` | `".¿?¡!#%&/,~@"` | Cada carácter es un prefijo válido para comandos con `usePrefix: true`. |
 | `saveHistory` | `true` | Guarda los mensajes (máx. 500 por usuario y chat) para `sock.loadMessage()` y para recuperar mensajes citados completos. |
 | `autoRead` | `false` | Auto-lectura global. |
@@ -20,7 +21,17 @@ Valores por defecto actuales de la rama `framework`:
 | `humanizer` | `false` | `true`: texto normal con "escribiendo…". `false`: respuestas interactivas. Ver [Primeros pasos](getting-started.md#dos-formas-de-responder). |
 | `iconAI` | no definida | Si es `true`, los mensajes a chats privados llevan el nodo `biz_bot` (ícono de bot). |
 
-> Nota: el README anterior documentaba `alwaysOnline: true` y `antiCall: false`, y no mencionaba `humanizer`. Los valores de arriba son los del código.
+> `userRoles` se define aparte en `config.js` (`global.config.userRoles = { … }`), no dentro del objeto de la tabla. ⚠️ Si publicas tu repositorio, no dejes tu número real en `config.js`; usa variables de entorno o un archivo ignorado por git.
+
+### Versiones recomendadas
+
+| Dependencia | Recomendación |
+|---|---|
+| `@whiskeysockets/baileys` | Fija una versión **exacta** (por ejemplo `"7.2.4"`, sin `^`). Con rangos, `npm install` puede traer una versión publicada hace horas que cambie el emparejamiento. |
+| Node.js | 22.13 o superior. |
+| `baileys-ipc` | `github:Orwyth/baileys-ipc-rewrite` (motor de sub-bots). |
+
+`.npmrc` contiene `allow-git=root`: sin él, npm 12 se niega a instalar las dependencias que vienen de GitHub.
 
 ### Roles estáticos
 

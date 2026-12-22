@@ -548,7 +548,7 @@ export default {
 const rich = new sock.AIRich()
     .setTitle('Aethero AI Engine')
     .addBanner('https://i.ibb.co/banner.jpg')
-    .addText('*Analisis de Datos*\n- Estado: Completado\n=={Texto resaltado en amarillo}==')
+    .addText('*Analisis de Datos*\n- Estado: Completado\n==Texto resaltado en amarillo==')
     .setFooter('Aethero Engine')
 
 await rich.send(m.chat.id)
@@ -562,7 +562,7 @@ await rich.send(m.chat.id)
 | `addProgressStatus(title, opts)` | `GenAIBotProgressStatusPrimitive` | Barra de estado con efecto de brillo/progreso (`isInProgress: true/false`, `icon`: p. ej. `'THINKING'`; por defecto `null`). |
 | `addSteps(entries, opts)` | `GenAIMetadataTextPrimitive` + `GenAIStepThoughtEntry` | Línea de texto que abre una hoja **Steps** con pasos de razonamiento (título, descripción, fuentes e imágenes). Ver sección D. |
 | `addStepsProgress(entries, opts)` | `GenAIBotProgressStatusPrimitive` + `GenAIStepThoughtEntry` | Igual que `addSteps`, pero el disparador es una barra de estado en curso con icono `THINKING`. Ver sección D. |
-| `addText(text, opts)` | `GenAIMarkdownTextUXPrimitive` | Texto con formato Markdown, resaltado `=={texto}==` y enlaces `[Texto](url)` o `[Texto](!url)`. |
+| `addText(text, opts)` | `GenAIMarkdownTextUXPrimitive` | Texto con formato Markdown, resaltado amarillo `==texto==` (sin llaves) y enlaces `[Texto](url)` o `[Texto](!url)`. |
 | `addHtml(html, opts)` | `GenAIaeacdsnwHtmlPrimitive` | Ejecuta aplicaciones y juegos interactivos en HTML/CSS/JS con Web Audio API y Canvas dentro del chat. |
 | `addCode(lang, code, opts)` | `GenAICodeUXPrimitive` | Bloque de código con tokenizador y resaltado sintáctico automático para JS, TS, Python, Java, C++, Rust, etc. |
 | `addTable(array, opts)` | `GenAITableUXPrimitive` | Tabla estructurada a partir de un arreglo bidimensional `[['Cabecera 1', 'Cabecera 2'], ['Dato 1', 'Dato 2']]`. |
@@ -578,6 +578,13 @@ await rich.send(m.chat.id)
 | `addSuggest(array, opts)` | `GenAIFollowUpSuggestionPillPrimitive` | Fila de sugerencias interactivas tipo píldora. |
 | `addTip(text, opts)` | `GenAIMetadataTextPrimitive` | Caja de consejo informativa con prefijo de sistema. |
 | `addFOAText(text, opts)` | `FOATextPrimitive` | Texto en formato de anuncio/FOA. |
+| `addMap(lugares, opts)` | `GenAIMapPrimitive` | Mapa estático de uno o varios lugares, con dirección, categoría y horario. Ver sección E. |
+| `addLabel(texto, opts)` | `GenAILabelPrimitive` | Etiqueta de color (`variant`, observado: `'NEGATIVE'`). |
+| `addPriceCarousel(items, opts)` | HTML (`GenAIaeacdsnwHtmlPrimitive`) | Carrusel de tarjetas de precio que se desliza solo. Ver sección F. |
+| `addAudioPlayer(audio, opts)` | HTML | Audio de fondo en bucle (WebAudio), sin interfaz. Ver sección F. |
+| `addAlert(textos, opts)` | HTML | `alert()` nativo del visor. Ver sección F. |
+| `addEmbeddedScreen(titulo, tabs, opts)` | `FOAEmbeddedScreenContentTabbed` | Pantalla embebida con pestañas (HTML y/o pasos). Ver sección G. |
+| `addBottomSheet(tabs, opts)` · `addFullScreenApp(html, opts)` | | Hoja inferior / aplicación a pantalla completa. ⚠️ Existen en el código; sin documentar en detalle ni verificar. |
 
 #### C. Edición Progresiva en Vivo (Live Streaming)
 `AIRich` permite enviar un mensaje y editarlo progresivamente en tiempo real mediante `protocolMessage` tipo 14 sin enviar mensajes nuevos ni emitir notificaciones sonoras molestas:
@@ -663,6 +670,92 @@ Detalles:
 - El `contextInfo` por defecto se aplica a **todo** el mensaje; si combinas estos riches con otros contenidos de `AIRich`, esos valores también se usan.
 - ⚠️ El payload generado coincide con el JSON probado, pero la renderización final depende de la versión de WhatsApp del destinatario.
 
+
+> **Nota de versión.** `addMap` y `addAlert`, y el tratamiento de `==texto==` en el texto de respaldo, llegan con la actualización de `library/builders/aiRich.builder.js` de diciembre. Si tu copia del builder no los tiene, añade ese archivo antes de usar los ejemplos de abajo.
+
+#### E. Mapas (`addMap`) ⚠️
+
+Cada lugar genera un `GenAIMapPrimitive` con mapa estático (claro y oscuro), dirección, categoría y, si das `hours`, horario. El formato se copió de un mensaje real de WhatsApp (verificado contra ese volcado ✅); **no** se ha probado con coordenadas arbitrarias ni sin horario ⚠️.
+
+```javascript
+await new sock.AIRich()
+    .addMap({
+        name: 'Plaza de Armas',
+        latitude: -12.0464,
+        longitude: -77.0306,
+        address: { street: 'Jr. de la Unión', locality: 'Lima', region: 'Lima', country: 'PE' },
+        description: 'Plaza principal del centro histórico.',
+        category: 'Landmark & Historical Place',
+        hours: { open: '09:00', close: '22:30' },
+        timezone: 'America/Lima',
+        caption: 'Te espero en ==la Plaza de Armas==.'
+    }, { zoom: 15 })
+    .send(m.chat.id)
+```
+
+Varios lugares: pasa un arreglo (cada uno genera su propio mapa, en orden).
+
+| Campo del lugar | Descripción |
+|---|---|
+| `name` | **Obligatorio.** |
+| `latitude`, `longitude` | **Obligatorios** (±90 / ±180); si no, `TypeError`. |
+| `address` | Texto (`street`) o `{ street, locality, region, country, postal_code }`. |
+| `description`, `category` | Por defecto `''` y `Landmark & Historical Place`. |
+| `hours` | `true` o `'24h'` (todo el día), `{ open, close }` (todos los días) o un arreglo de 7 elementos (domingo=0 … sábado=6; `null` = cerrado). Formato `'HH:MM'`. |
+| `timezone` | Zona del lugar para decidir si está abierto ahora (por defecto la del sistema). Solo si hay horario y está abierto ahora se envía `opening_status: 'OPEN'`. |
+| `caption` | Texto Markdown que se envía **antes** del mapa (admite `==amarillo==`). |
+| `motivation`, `id` | Texto interno de motivo (por defecto la caption o el nombre) e identificador numérico del lugar (aleatorio si no lo das). |
+
+Opciones: `zoom = 13`, `language = 'es_CO'`, `size = '600x400'`, `hyperlink`/`citation`/`latex` (para la caption), `id`, `replace`, `insertAt`. `replace` solo se admite con un lugar sin caption.
+
+#### F. Ayudantes HTML (carrusel, audio, alerta) ⚠️
+
+Son primitivas HTML. El HTML de los mensajes reales en los que se basan no usa red, por eso imágenes y audio se incrustan como `data:` (máx. 3 MB por archivo; en `addAudioPlayer` se cambia con `maxBytes`).
+
+```javascript
+// Carrusel de precios: hasta 6 tarjetas, se desliza solo (seconds por tarjeta)
+await new sock.AIRich()
+    .addPriceCarousel([
+        { title: 'Auriculares', brand: 'Aethero Store', price: 'S/ 89', oldPrice: 'S/ 120', image: 'https://ejemplo.com/a.jpg' },
+        { title: 'Teclado', price: 'S/ 150', image: bufferJpg }
+    ], { seconds: 4 })
+    .send(m.chat.id)
+
+// Audio de fondo (webm/ogg/mp3), en bucle y sin reproductor visible
+await new sock.AIRich()
+    .addText('Música de fondo 🎶')
+    .addAudioPlayer(bufferWebm, { mimetype: 'audio/webm', volume: 0.35, loop: true })
+    .send(m.chat.id)
+
+// Cuadros de alerta nativos (el sistema dibuja el cuadro)
+await new sock.AIRich().addAlert(['Hola', 'Segundo aviso'], { delay: 800, gap: 400 }).send(m.chat.id)
+```
+
+- `addPriceCarousel` es **asíncrono** (descarga las imágenes): usa `await`. `items`: `{ title, brand?, price, oldPrice?, image }`; `image` admite URL, ruta, `Buffer` o `data:`. Con un solo ítem no se anima. Si una imagen falla, la tarjeta queda sin foto.
+- `addAudioPlayer` también es asíncrono. El audio intenta arrancar al cargar y, si no pudo, al primer toque (`click`/`touchstart`/`pointerdown`). ⚠️ No está verificado si suena sin tocar: depende del visor de WhatsApp.
+- `addAlert`: el título (`JavaScript`) y el botón (`Aceptar`) los pone el sistema y **no se pueden cambiar**; solo el texto (máx. 10 mensajes, 500 caracteres cada uno). Cada alerta bloquea el chat hasta aceptarla: úsalas con moderación.
+- `addHtml(html, { trustedSources, id, replace, insertAt })` es la primitiva base si quieres tu propio HTML.
+
+#### G. Extras de bajo nivel
+
+| Método | Descripción |
+|---|---|
+| `setBotMetadata(obj)` | Mezcla campos extra en `messageContextInfo.botMetadata` (`capabilityMetadata`, `richResponseSourcesMetadata`…). |
+| `setMessageContextInfo(obj)` | Mezcla campos en `messageContextInfo` (`limitSharingV2`, `threadId`…). |
+| `setUnifiedExtra(obj)` | Mezcla campos en el JSON `unified_response` (p. ej. `passthrough_payload`). |
+| `addEmbeddedScreen(titulo, tabs)` | `tabs: [{ id, header, html?, url?, steps? }]`. Es la base de `addSteps`/`addStepsProgress`. |
+| `addLabel(texto, { variant })` | Etiqueta de color. |
+
+Los tres `set*` devuelven la instancia (encadenables) y lanzan `TypeError` si no les pasas un objeto plano.
+
+#### H. Resaltado amarillo
+
+`==texto==` (sin llaves) funciona en `addText` ✅ (comprobado con un mensaje real) y en la `caption` de `addMap` (misma ruta de código). El texto de respaldo (`submessages`) se envía **sin** los `==`, y cuando el texto contiene `==` se manda `inline_entities: []` como hace WhatsApp. La forma antigua `=={texto}==` ya no hace falta.
+
+#### I. Muse
+
+Para mensajes con archivos adjuntos estilo Muse/Jarvis, ver [Muse](muse.md).
+
 ### 6.16. Creador de Sticker Packs Oficiales (`content.stickerPack`)
 
 Permite empaquetar conjuntos de stickers WebP / Lottie en un archivo `.zip` con compresión `STORE`, generar miniaturas e íconos de bandeja (`tray_icon.webp` y JPEG de 252×252 píxeles mediante Jimp) y subirlos directamente a los servidores MMS de WhatsApp (`/mms/sticker-pack`) despachando un `stickerPackMessage` nativo.
@@ -690,25 +783,62 @@ Envía un **sticker que lleva un audio incrustado**: una imagen WebP y un audio,
 await sock.sendMessage(m.chat.id, {
     audioSticker: {
         audio: bufferOUrlORuta,     // cualquier formato que ffmpeg lea
-        sticker: bufferOUrlORuta    // cualquier imagen
+        sticker: bufferOUrlORuta,   // cualquier imagen o un WebP animado
+        maxSeconds: 10              // opcional: recorta el audio a N segundos
     }
 })
 ```
 
 | Campo | Tipo | Descripción |
 |---|---|---|
-| `audio` | `Buffer \| string` | Buffer, URL `http(s)` o ruta local. Si ya es Ogg se envía tal cual; si no, se convierte a Opus mono 48 kHz / 64 kbps. |
-| `sticker` | `Buffer \| string` | Buffer, URL o ruta de cualquier imagen. Se convierte a WebP 512×512 (se toma el primer fotograma, se centra y el relleno es transparente). **Un WebP animado se envía sin tocar**, conservando la animación. |
+| `audio` | `Buffer \| string` | Buffer, URL `http(s)` o ruta local. Un Ogg se envía tal cual **salvo** que uses `maxSeconds`; cualquier otro formato se convierte (ver abajo). |
+| `sticker` | `Buffer \| string` | Buffer, URL o ruta. Una imagen se convierte a WebP 512×512 (primer fotograma, centrado, relleno transparente). **Un WebP animado se envía sin tocar**, conservando la animación. |
+| `maxSeconds` | `number` | Opcional. Recorta el audio (y fuerza su recodificación aunque ya sea Ogg). Úsalo con stickers animados para que audio e imagen terminen a la vez. |
 
-Detalles:
+#### Cómo se prepara el audio
 
-- Falta `audio` o `sticker` → `TypeError`. Archivo ilegible, URL con error HTTP o fallo de ffmpeg → `Error` con el motivo.
+Una nota de voz real de WhatsApp tiene un Ogg/Opus muy concreto: `OpusHead` + `OpusTags` (fabricante `WhatsApp`, sin comentarios), serie 0, paquetes de 120 ms y páginas al estilo libogg. El Ogg que crea ffmpeg es válido pero distinto (fabricante `Lavf`, comentario `encoder`, serie aleatoria, paquetes de 20 ms), y con él WhatsApp mostraba *"No se pudo reproducir el sonido del sticker"*. Por eso el builder hace dos pasos:
+
+1. ffmpeg: Opus mono, 48 kHz, `-b:a 40k -application audio -frame_duration 120`.
+2. `normalizeOpusOgg()` (exportada de `audioSticker.builder.js`) reempaqueta el resultado al formato de WhatsApp, con CRC de Ogg y flag EOS correctos. El audio decodificado es idéntico.
+
+Además, el mensaje de audio lleva `seconds` (se calcula de la última marca de posición del Ogg), igual que los mensajes reales.
+
+#### Stickers animados (video con su audio)
+
+El sticker animado debe pesar poco (WhatsApp documenta 500 KB; se han visto 796 KB funcionando, así que no es un límite duro). `videoWebp` de `library/media/mediaConverter.js` se encarga:
+
+```javascript
+import { videoWebp } from '../../library/media/mediaConverter.js'
+
+const video = await m.getQuotedMedia()
+const sticker = await videoWebp(video, { packname: 'Aethero', author: 'Orwyth', seconds: 10 })
+await sock.sendMessage(m.chat.id, { audioSticker: { audio: video, sticker, maxSeconds: 10 } })
+```
+
+| Opción de `videoWebp` | Por defecto | Descripción |
+|---|---|---|
+| `seconds` | `10` | Duración máxima del sticker. Antes estaba fija en 5 s. |
+| `maxBytes` | `500 * 1024` | Peso objetivo. Si el WebP lo supera, se reintenta con perfiles más ligeros. |
+| `packname`, `author`, `categories` | `Aethero`, `Engine`, `['🤖']` | Metadatos EXIF del sticker. |
+
+Perfiles de compresión (de mejor a peor): `15 fps / q65`, `12 / 50`, `10 / 40`, `8 / 30`, `6 / 22`. Los videos de más de 10 s empiezan en el segundo perfil y los de más de 30 s en el cuarto. Si ni el último cabe, devuelve el resultado igualmente (puede superar `maxBytes`). Los archivos temporales van en `os.tmpdir()`, no en `storage/temp`.
+
+Para un sticker **estático con el audio de un video**, pasa el mismo video en `sticker` y en `audio`: el builder toma el primer fotograma con ffmpeg. Es lo que hace `.sticker audio foto` en el plugin de la rama `essentials`.
+
+#### Detalles
+
+- Falta `audio` o `sticker` → `TypeError`. Archivo ilegible, URL con error HTTP o fallo de ffmpeg → `Error` con el motivo. Un video sin pista de audio falla en ffmpeg.
 - Usa el ffmpeg que resuelve `library/media/ffmpegResolver.js`; cada conversión tiene un límite de 60 s.
-- Los medios cifrados se suben con `sock.waUploadToServer`. El archivo temporal va en `os.tmpdir()` (no en `storage/temp`, que se vacía cada minuto) y se borra siempre.
-- El campo `134` se escribe con un parche **único** sobre `proto.Message.encode` (se instala al primer uso). Solo actúa sobre los mensajes de este builder, así que no altera ningún otro envío ni hay que restaurarlo; es seguro con envíos concurrentes.
+- Los medios cifrados se suben con `sock.waUploadToServer`.
+- El campo `134` se escribe con un parche **único** sobre `proto.Message.encode` (se instala al primer uso). Solo actúa sobre los mensajes de este builder, así que no altera ningún otro envío; es seguro con envíos concurrentes.
 - No admite `quoted`.
 - Devuelve el ID del mensaje, como `relayMessage`.
-- Si quieres preparar el mensaje sin enviarlo: `buildAudioSticker(sock, jid, data)` (exportado desde `library/builders/audioSticker.builder.js`) devuelve `{ message, nodes, info }`.
+- Para preparar el mensaje sin enviarlo: `buildAudioSticker(sock, jid, data)` (exportado) devuelve `{ message, nodes, info }`.
+- Los stickers animados reales también llevan `firstFrameLength`/`firstFrameSidecar`; el builder **no** los genera (el algoritmo no está documentado) ⚠️.
 
-⚠️ Es un formato no oficial: la codificación está verificada con pruebas offline (ver `AUDIT.md`), pero que se **muestre** como sticker con audio depende de la versión de WhatsApp del destinatario, y enviar protobuf no estándar puede acarrear riesgo para la cuenta. Pruébalo primero con un número secundario.
+⚠️ Es un formato no oficial. La codificación y el Ogg están verificados con pruebas offline (ver `AUDIT.md`); que se **reproduzca** en WhatsApp depende de la versión del destinatario, y enviar protobuf no estándar puede acarrear riesgo para la cuenta. Pruébalo primero con un número secundario.
 
+### 6.18. Muse (`sock.AIMuse`)
+
+Variante de AIRich con archivos adjuntos (audio, imagen, video, documento). Ver [Muse](muse.md).

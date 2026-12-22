@@ -6,8 +6,10 @@ Todo se guarda bajo `storage/` (ignorada por git, creada automáticamente).
 storage/
 ├── creds/main/session.sqlite     Sesión de WhatsApp del bot principal
 ├── store/                        Base de datos del bot (HyperDB)
-├── temp/                         Archivos temporales (se vacía cada 60 s)
-└── subs/<id>/…                   Sub-bots: sesión (gestionada por baileys-ipc) y store/
+├── temp/                         Archivos temporales (se borran al cumplir 10 min)
+└── subs/                         Sub-bots
+    ├── data.db                   Sesiones de todos los sub-bots (baileys-ipc)
+    └── <id>/store/               Base de datos de cada sub-bot
 ```
 
 ## Sesión de WhatsApp ✅
@@ -23,7 +25,7 @@ storage/
 
 ### Cuándo se borra la sesión
 
-Al recibir `loggedOut`, `badSession`, `multideviceMismatch` o `forbidden`, el framework elimina **toda** `storage/creds`. Haz copia de `session.sqlite` si te importa conservarla.
+Al recibir `loggedOut`, `badSession`, `multideviceMismatch` o `forbidden`, el framework elimina **toda** `storage/creds` (la carpeta de la sesión que se cerró). Haz copia de `session.sqlite` si te importa conservarla.
 
 ## Base de datos (HyperDB)
 
@@ -72,4 +74,8 @@ Si ocupa demasiado, desactívalo en `config.js`.
 
 ## Temporales
 
-`library/garbageCollector.js` borra cada 60 s todo lo que haya en `storage/temp/`. No guardes ahí nada que deba durar.
+`library/garbageCollector.js` revisa `storage/temp/` cada 60 s y borra **solo los archivos con más de 10 minutos** (`MAX_AGE`). Antes vaciaba la carpeta entera cada minuto. Aun así, no guardes ahí nada que deba durar. Las conversiones largas (por ejemplo `videoWebp`) trabajan en `os.tmpdir()` y borran sus archivos al terminar.
+
+## Caché de metadatos de grupo
+
+`m.chat.metaData()` usa `GroupCache` (ver [Arquitectura](architecture.md#cachés-y-protecciones-del-núcleo)): 5 min de datos frescos y hasta 15 min de datos "viejos pero usables" (se devuelven al instante y se refrescan en segundo plano). Cada carga correcta se guarda también en `@chat:<jid>` → `savedMetadata`, que sirve de último recurso si WhatsApp no responde.

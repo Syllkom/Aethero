@@ -40,7 +40,7 @@ const buffer = m.content.isMedia
 m.chat.id          // JID del chat
 m.chat.isGroup
 m.chat.db()        // grupo → shard '@chat:<id>'; privado → registro en '@users'
-await m.chat.metaData()   // metadatos del grupo (caché de 5 min; si la consulta falla usa la última copia guardada)
+await m.chat.metaData()   // metadatos del grupo: caché fresca 5 min, utilizable hasta 15 min (se refresca en segundo plano); si todo falla, última copia en @chat:<id>.savedMetadata
 ```
 
 En **grupos** (los metadatos ya están cargados al llegar a tu plugin):

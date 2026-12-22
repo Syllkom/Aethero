@@ -16,8 +16,9 @@ Reconoce claves especiales en `content` y las envía con su *builder*. Si no hay
 | `pollSnapshot` | Estadísticas de encuesta. |
 | `richLink` (o `linkPreview`) | Enlace enriquecido. |
 | `stickerPack` | Paquete oficial de stickers. |
-| `audioSticker` | ⚠️ Sticker con audio incrustado (experimental). |
+| `audioSticker` | ⚠️ Sticker con audio incrustado (experimental). Ver [6.17](builders-reference.md#617-sticker-con-audio-contentaudiosticker--experimental). |
 | `aiRich` o una instancia de `sock.AIRich` | Mensajes estilo Meta AI. |
+| `aiMuse` o una instancia de `sock.AIMuse` | Mensajes estilo Muse, con adjuntos. Ver [Muse](muse.md). |
 
 Detalle de cada builder en [Referencia de builders](builders-reference.md).
 
@@ -25,6 +26,7 @@ Comportamientos añadidos a **todos** los envíos:
 
 - `options.quoted` acepta el objeto `m.quoted`/un mensaje con `.raw`; si no tiene `key`, se descarta.
 - Se genera un `messageId` con prefijo `HK_` si no pasas uno.
+- Cada ID enviado se registra en `ownEcho` (5 min) para que el pipeline ignore el eco de los mensajes propios; vale también para `relayMessage`.
 - Con `config.iconAI` activo y destino privado, se añade el nodo `biz_bot`.
 - El mensaje enviado se guarda en el historial (si `saveHistory`).
 
@@ -62,7 +64,8 @@ await sock.sendMessage(jid, { text: 'Gracias' }, { quoted: q })
 | `sock.updateProfilePicture(jid, imagen)` | Acepta `Buffer`, URL o `{ url }`; redimensiona a 720 px. Para grupos, pasa el JID del grupo. |
 | `sock.Baileys()` | Devuelve el módulo de Baileys. |
 | `sock.setReplyHandler(...)` | Ver [Flujos de respuesta](reply-flows.md). |
-| `sock.AIRich`, `sock.MessageToolkit` | Constructor y utilidades de mensajes Meta AI. |
+| `sock.AIRich`, `sock.AIMuse`, `sock.MessageToolkit` | Constructores y utilidades de mensajes Meta AI / Muse. |
+| `sock.setMemberLabel(jid, etiqueta, { showAdminBadge = true, timestamp })` | Envía un `protocolMessage` tipo 30 (`memberLabel`) con la etiqueta de miembro. Requiere el JID de un grupo (`@g.us`) o lanza `Error`. Devuelve `{ sent, badgeSupported }`. ⚠️ Está en el código; no se probó en este repaso. |
 
 ## Propiedades añadidas
 

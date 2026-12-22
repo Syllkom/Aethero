@@ -4,10 +4,10 @@
 
 | Requisito | Detalle |
 |---|---|
-| Node.js | **≥ 22.5**. La sesión de WhatsApp se guarda con `node:sqlite` ✅. ⚠️ Antes de la 22.13 ese módulo exige `--experimental-sqlite`, y Aethero no pasa esa bandera al proceso hijo: usa **22.13 o superior**. |
-| Sistema | Linux (x64/ARM64), macOS, Windows y Android (Termux). |
+| Node.js | **≥ 22.13**. La sesión de WhatsApp se guarda con `node:sqlite` ✅. Antes de la 22.13 ese módulo exige `--experimental-sqlite` y Aethero no pasa esa bandera al proceso hijo. ⚠️ `package.json` declara hoy `engines.node >= 23.13.0` (más estricto que la descripción y el README); con npm, un Node 22 solo recibe un aviso, no un error. |
+| Sistema | Linux (x64/ARM64), macOS, Windows y Android (Termux). ⚠️ `@napi-rs/canvas` solo trae binario para Android **arm64**: en Termux de 32 bits (`getprop ro.product.cpu.abi` = `armeabi-v7a`) no carga y los plugins que lo usan fallan. |
 | ffmpeg | Necesario para stickers animados y conversión de video. Se instala `ffmpeg-static` como dependencia opcional; si falla, instala ffmpeg del sistema. |
-| Git | Las dependencias `@syllkom/hyper-db` y `baileys-ipc` se descargan desde GitHub. |
+| Git | Las dependencias `@syllkom/hyper-db` y `baileys-ipc` se descargan desde GitHub (el `.npmrc` del repo incluye `allow-git=root`, necesario en npm 12). |
 
 ## Instalación
 
@@ -34,10 +34,12 @@ npm start
 1. Se muestra el resumen del sistema (estilo neofetch).
 2. Si **no existe** una sesión previa, aparece el menú de vinculación:
    - **1. Código QR**: escanéalo desde WhatsApp → Dispositivos vinculados.
-   - **2. Código de 8 dígitos**: escribe el número del bot con código de país, sin `+` (ej. `51999999999`) e ingresa el código que aparece en consola.
+   - **2. Código de 8 dígitos**: escribe el número del bot con código de país, sin `+` (ej. `51999999999`). En WhatsApp: *Dispositivos vinculados → Vincular con el número de teléfono* e ingresa el código que aparece en consola. Si la conexión se reinicia mientras lo escribes, el código **se mantiene** (`pin code (el mismo de antes)`). Detalles en [Vinculación](pairing.md).
 3. Al conectar verás `Connection open`. Los siguientes arranques reutilizan la sesión y no preguntan nada.
 
 La sesión vive en `storage/creds/main/session.sqlite`. Para vincular otro número, borra `storage/creds` con el bot detenido.
+
+`npm install` ejecuta además `scripts/patch-baileys.mjs` (script `postinstall`), que permite vincular como dispositivo Android si pones `platform: 'android'` en `config.js` ([Vinculación](pairing.md#vincular-como-android-configplatform)).
 
 ## Tu primer comando
 
@@ -75,4 +77,6 @@ Con el bot en marcha, el archivo se detecta solo en menos de un segundo (no se i
 
 - [Plugins](plugins.md): comandos, middlewares, eventos de grupo y reacciones.
 - [Configuración](configuration.md): qué hace cada opción de `config.js`.
+- [Vinculación](pairing.md): QR, código de 8 dígitos y Android.
+- [Builders](builders-reference.md), [Muse](muse.md): mensajes ricos, mapas, stickers con audio.
 - [Solución de problemas](troubleshooting.md).
