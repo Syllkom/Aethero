@@ -7,7 +7,7 @@
   <a href="https://github.com/Syllkom/Aethero/commits/essentials"><img src="https://img.shields.io/github/last-commit/Syllkom/Aethero/essentials?style=flat-square&color=2dd4bf&labelColor=0b1f21" alt="Último commit"></a>
   <img src="https://img.shields.io/badge/rama-essentials-2dd4bf?style=flat-square&labelColor=0b1f21" alt="Rama essentials">
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.13-2dd4bf?style=flat-square&labelColor=0b1f21&logo=node.js&logoColor=white" alt="Node.js 22.13 o superior">
-  <img src="https://img.shields.io/badge/licencia-MIT-2dd4bf?style=flat-square&labelColor=0b1f21" alt="Licencia MIT">
+  <img src="https://img.shields.io/badge/licencia-BSL_1.1-2dd4bf?style=flat-square&labelColor=0b1f21" alt="Licencia BSL 1.1">
 </p>
 
 <p align="center">
@@ -249,6 +249,6 @@ Detalles completos en [Advertencias de uso](docs/03-warnings.md).
 
 **Framework:** [Syllkom (Orwyth)](https://github.com/Syllkom) · **Motor IPC:** [Zeppth](https://github.com/Zeppth), autor original de `baileys-ipc`, con el fork de Orwyth · **WhatsApp:** [Baileys](https://github.com/WhiskeySockets/Baileys)
 
-Distribuido bajo licencia [MIT](LICENSE).
+Distribuido bajo la [Business Source License 1.1](LICENSE): puedes usar, modificar y ejecutar el bot libremente, pero no venderlo ni cobrar por acceso a él. Cada versión pasa a MIT cuatro años después de publicarse. La rama [`framework`](https://github.com/Syllkom/Aethero/tree/framework) sigue siendo MIT.
 
 <p align="center"><sub>Hecho con 𖹭 por Orwyth</sub></p>
