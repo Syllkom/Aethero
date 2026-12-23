@@ -500,9 +500,11 @@ export class AIRich extends BaseBuilder {
         const { text: extractedText, inline_entities } = extractIE(text, { hyperlink, citation, latex })
         const section = AIRich.newLayout('Single', {
             text: extractedText,
+            // con ==resaltado== se envía inline_entities: [] aunque esté vacío, igual que el mensaje real
             ...((inline_entities.length || /==.+?==/s.test(text)) && { inline_entities }),
             __typename: 'GenAIMarkdownTextUXPrimitive'
         })
+        // El amarillo es ==texto== (lo interpreta WhatsApp); en el texto de respaldo se quitan los ==.
         const submessages = [{ messageType: 2, messageText: text.replace(/==(.+?)==/gs, '$1') }]
         return this._addContent(section, submessages, { id, replace, insertAt })
     }
@@ -518,6 +520,7 @@ export class AIRich extends BaseBuilder {
         return this._addContent(section, submessages, { id, replace, insertAt })
     }
 
+    // ---- HTML helpers: carrusel de precios y reproductor de audio (primitivas HTML) ----
     static async #toDataUri(src, fallbackMime, maxBytes = 3 * 1024 * 1024) {
         if (!src) return ''
         if (typeof src === 'string' && src.startsWith('data:')) return src
@@ -539,6 +542,11 @@ export class AIRich extends BaseBuilder {
         return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
     }
 
+    /**
+     * Carrusel de precios igual al del dump: tarjetas oscuras que se deslizan solas (CSS animation).
+     * items: [{ title, brand, price, oldPrice, image (url|ruta|Buffer|data URI) }]
+     * Imagenes incrustadas como data URI (el HTML no tiene red). Para 1 item no se anima.
+     */
     async addPriceCarousel(items = [], { seconds = 4, id, replace, insertAt } = {}) {
         const list = (Array.isArray(items) ? items : [items]).slice(0, 6)
         if (!list.length) throw new TypeError('addPriceCarousel necesita al menos un item')
@@ -546,7 +554,7 @@ export class AIRich extends BaseBuilder {
         const imgs = await Promise.all(list.map((it) => AIRich.#toDataUri(it.image, 'image/jpeg').catch(() => '')))
         const n = list.length
         const loop = n > 1
-        const total = loop ? n + 1 : 1
+        const total = loop ? n + 1 : 1 // se repite la primera al final para el bucle
         const slide = (it, i) => `<div class="slide"><div class="card"><div class="photo" style="background-image:url('${imgs[i]}')"></div>${it.brand ? `<div class="brand">&#9679; ${esc(it.brand)}</div>` : ''}<div class="title">${esc(it.title)}</div><div class="prices"><span class="new-price">${esc(it.price)}</span>${it.oldPrice ? `<span class="old-price">${esc(it.oldPrice)}</span>` : ''}</div></div></div>`
         const slides = list.map(slide).join('') + (loop ? slide(list[0], 0) : '')
         const step = 100 / total
@@ -574,6 +582,10 @@ body{padding:6px 0}
         return this.addHtml(html, { id, replace, insertAt })
     }
 
+    /**
+     * Audio como el del dump: HTML invisible (1px) con WebAudio que reproduce en bucle al cargar/tocar.
+     * No dibuja reproductor. audio: url|ruta|Buffer|data URI (webm/ogg/mp3, <= maxBytes).
+     */
     async addAudioPlayer(audio, { mimetype = 'audio/webm', loop = true, volume = 0.35, maxBytes = 3 * 1024 * 1024, id, replace, insertAt } = {}) {
         const vol = Math.min(1, Math.max(0, Number(volume) || 0.35))
         const src = await AIRich.#toDataUri(audio, mimetype, maxBytes)
@@ -597,6 +609,11 @@ window.addEventListener('beforeunload',function(){try{if(node)node.stop();if(ctx
         return this.addHtml(html, { id, replace, insertAt })
     }
 
+    /**
+     * alert() nativo del visor (HTML invisible). El cuadro lo dibuja el sistema: titulo "JavaScript" y boton
+     * "Aceptar" fijos; solo se controla el texto. Bloquea el chat hasta aceptar cada uno, usa pocos.
+     * messages: string | string[] (max 10, 500 caracteres c/u).
+     */
     addAlert(messages, { delay = 800, gap = 400, id, replace, insertAt } = {}) {
         const list = (Array.isArray(messages) ? messages : [messages])
             .map((t) => String(t ?? '')).filter(Boolean).slice(0, 10).map((t) => t.slice(0, 500))
@@ -845,24 +862,31 @@ if(document.readyState==='loading')window.addEventListener('DOMContentLoaded',go
         return this._addContent(section, submessage, { id, replace, insertAt })
     }
 
+    /** Mezcla campos extra en messageContextInfo.botMetadata (capabilityMetadata, richResponseSourcesMetadata, botMessageOriginMetadata...). */
     setBotMetadata(obj) {
         if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) throw new TypeError('botMetadata must be a plain object')
         this._botMetadata = { ...(this._botMetadata || {}), ...obj }
         return this
     }
 
+    /** Mezcla campos extra en messageContextInfo (limitSharingV2, threadId...). */
     setMessageContextInfo(obj) {
         if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) throw new TypeError('messageContextInfo must be a plain object')
         this._mctxExtra = { ...(this._mctxExtra || {}), ...obj }
         return this
     }
 
+    /** Mezcla campos extra en el JSON unified_response (por ejemplo passthrough_payload). */
     setUnifiedExtra(obj) {
         if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) throw new TypeError('unified extra must be a plain object')
         this._unifiedExtra = { ...(this._unifiedExtra || {}), ...obj }
         return this
     }
 
+    /**
+     * Etiqueta de color (GenAILabelPrimitive).
+     * variant observado: 'NEGATIVE'. Otros valores se pasan tal cual.
+     */
     addLabel(text, { variant = 'NEGATIVE', id, replace, insertAt } = {}) {
         if (typeof text !== 'string') throw new TypeError('Text must be a string')
         const section = AIRich.newLayout('Single', { text, variant, __typename: 'GenAILabelPrimitive' })
@@ -870,6 +894,13 @@ if(document.readyState==='loading')window.addEventListener('DOMContentLoaded',go
         return this._addContent(section, submessage, { id, replace, insertAt })
     }
 
+    /**
+     * Pantalla embebida con pestañas (FOAEmbeddedScreenContentTabbed).
+     * tabs: [{ id, header, html?, url?, steps?: [{ header, body, sources?: [{ url, title, favicon }], images?: [{ url, previewUrl?, width?, height?, name? }] }] }]
+     */
+    // ---- Mapas (GenAIMapPrimitive) ----
+    // Horarios: true | '24h' -> todo el día; { open: '09:00', close: '22:30' } -> todos los días;
+    // [ {open, close} x7 ] (domingo=0 ... sábado=6, null = cerrado) -> uno por día.
     static #mapHours(hours) {
         const time = (v) => String(v).replace(':', '').padStart(4, '0')
         const day = (d, entry) => ({ open: { day: d, time: time(entry.open) }, close: { day: d, time: time(entry.close) } })
@@ -880,6 +911,7 @@ if(document.readyState==='loading')window.addEventListener('DOMContentLoaded',go
         throw new TypeError('hours invalido: usa true, { open, close } o un arreglo de 7 dias')
     }
 
+    // true si "ahora" cae dentro del horario (en la zona horaria del lugar).
     static #mapIsOpen(hours, timezone) {
         try {
             const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date())
@@ -898,6 +930,10 @@ if(document.readyState==='loading')window.addEventListener('DOMContentLoaded',go
         return `https://external.xx.fbcdn.net/static_map.php?v=2004&osm_provider=2&size=${size}&language=${language}&scale=2&zoom=${zoom}&center=${at}&marker_list[0]=${at}${dark ? '&theme=dark' : ''}`
     }
 
+    // places: objeto o arreglo. Cada lugar -> un mapa (como en los mensajes reales de WhatsApp).
+    //   { name, latitude, longitude, address?: string | { street, locality, country, region, postal_code },
+    //     description?, category?, hours?, timezone?, caption?, motivation?, id? }
+    // `caption` agrega antes un texto markdown (acepta ==amarillo==).
     addMap(places, { zoom = 13, language = 'es_CO', size = '600x400', hyperlink = true, citation = true, latex = true, id, replace, insertAt } = {}) {
         const list = Array.isArray(places) ? places : [places]
         if (!list.length) throw new TypeError('addMap necesita al menos un lugar')

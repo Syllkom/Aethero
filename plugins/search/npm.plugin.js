@@ -1,7 +1,8 @@
 // ./plugins/search/npm.plugin.js
 import got from 'got'
-import { safeDownload } from '../../core/library/safeUrl.js'
-import { Canvas, Path2D } from '@napi-rs/canvas'
+import { safeDownload } from '#core/library/safeUrl.js'
+import { canvasOrStub } from '#lib/media/canvasLoader.js'
+const { Canvas, Path2D } = await canvasOrStub()
 
 let cachedNpmLogo = null
 

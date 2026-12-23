@@ -1,5 +1,5 @@
 // ./plugins/tools/get.plugin.js
-import { safeDownload } from '../../core/library/safeUrl.js'
+import { safeDownload } from '#core/library/safeUrl.js'
 import { fileTypeFromBuffer } from 'file-type'
 
 export default {

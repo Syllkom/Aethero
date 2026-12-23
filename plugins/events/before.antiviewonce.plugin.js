@@ -1,5 +1,5 @@
 // ./plugins/events/before.antiviewonce.plugin.js
-import { resolveMessage } from '../../core/library/message.js'
+import { resolveMessage } from '#core/library/message.js'
 
 const MAX_BYTES = 40 * 1024 * 1024
 const SEEN_TTL = 10 * 60 * 1000

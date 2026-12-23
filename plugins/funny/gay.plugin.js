@@ -1,8 +1,9 @@
 // ./plugins/fun/gay.plugin.js
-import { Canvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
+import { canvasOrStub } from '#lib/media/canvasLoader.js'
 import got from 'got'
 import fs from 'fs'
 import path from 'path'
+const { Canvas, loadImage, GlobalFonts } = await canvasOrStub()
 
 const FLAGS = {
     gay: ['#FF0018', '#FFA52C', '#FFFF41', '#008018', '#0000F9', '#86007D'],

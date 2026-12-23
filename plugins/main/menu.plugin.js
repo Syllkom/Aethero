@@ -4,8 +4,9 @@ import fs from 'fs'
 import got from 'got'
 import moment from 'moment-timezone'
 import { parsePhoneNumberFromString } from 'libphonenumber-js'
-import { Canvas, GlobalFonts, loadImage } from '@napi-rs/canvas'
-import { countTotalCommands, inspectPlugins } from '../../library/pluginInspector.js'
+import { canvasOrStub } from '#lib/media/canvasLoader.js'
+import { countTotalCommands, inspectPlugins } from '#lib/pluginInspector.js'
+const { Canvas, GlobalFonts, loadImage } = await canvasOrStub()
 
 const QUOTED_THUMBNAIL_URL = 'https://files.catbox.moe/4j9qrv.png'
 

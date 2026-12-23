@@ -1,7 +1,7 @@
 // ./plugins/downloader/ytmp3.plugin.js
 import got from 'got'
 import yts from 'yt-search'
-import { safeDownload } from '../../core/library/safeUrl.js'
+import { safeDownload } from '#core/library/safeUrl.js'
 
 const hostIn = (value, domains) => {
     try {

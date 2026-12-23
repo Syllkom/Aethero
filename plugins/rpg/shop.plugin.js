@@ -1,8 +1,9 @@
 // ./plugins/rpg/shop.plugin.js
-import { Canvas, GlobalFonts, Path2D } from '@napi-rs/canvas'
+import { canvasOrStub } from '#lib/media/canvasLoader.js'
 import fs from 'fs'
 import path from 'path'
 import got from 'got'
+const { Canvas, GlobalFonts, Path2D } = await canvasOrStub()
 
 const RATES = {
     gold:    { cost: 1000, currency: 'money', label: 'Soles',  name: 'Oro'       },

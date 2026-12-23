@@ -1,6 +1,6 @@
 // ./plugins/funny/reaction.plugin.js
 import got from 'got'
-import { gifToMp4 } from '../../library/media/giftConverter.js'
+import { gifToMp4 } from '#lib/media/giftConverter.js'
 
 const ACTIONS = {
     'kiss':   { type: 'sfw', endpoint: 'kiss',   emoji: '💋', msg: '@{me} besó apasionadamente a @{target}' },

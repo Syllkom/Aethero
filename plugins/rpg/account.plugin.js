@@ -3,8 +3,9 @@ import moment from 'moment-timezone'
 import got from 'got'
 import fs from 'fs'
 import path from 'path'
-import { Canvas, loadImage, GlobalFonts } from '@napi-rs/canvas'
+import { canvasOrStub } from '#lib/media/canvasLoader.js'
 import { parsePhoneNumberFromString } from 'libphonenumber-js'
+const { Canvas, loadImage, GlobalFonts } = await canvasOrStub()
 
 const downloadImg = async (url) => {
     try {

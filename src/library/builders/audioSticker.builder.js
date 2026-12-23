@@ -5,6 +5,7 @@ import os from 'os'
 import path from 'path'
 import { spawn } from 'child_process'
 import { getFFmpegPath } from '../media/ffmpegResolver.js'
+import { withFFmpeg } from '../media/ffmpegPool.js'
 
 const RAW_FIELDS = Symbol.for('aethero.protoRawFields')
 const ENCODE_PATCHED = Symbol.for('aethero.protoEncodePatched')
@@ -51,7 +52,7 @@ async function toBuffer(src, label) {
 }
 
 function runFFmpeg(args, input, timeoutMs = 60000) {
-    return new Promise((resolve, reject) => {
+    return withFFmpeg(() => new Promise((resolve, reject) => {
         const proc = spawn(getFFmpegPath(), args)
         const out = []
         let err = ''
@@ -70,8 +71,14 @@ function runFFmpeg(args, input, timeoutMs = 60000) {
         })
         proc.stdin.on('error', () => {})
         proc.stdin.end(input)
-    })
+    }))
 }
+
+// ── Ogg/Opus al estilo WhatsApp ─────────────────────────────────────────────────────────────
+// Una nota de voz real de WhatsApp es: OpusHead + OpusTags (vendor "WhatsApp", 0 comentarios),
+// serial 0, paquetes de 120 ms y páginas al estilo libogg (~4 KB). El ogg que genera ffmpeg es válido
+// pero distinto (vendor Lavf, comentario encoder=, serial aleatorio, páginas de 1 s, paquetes de 20 ms),
+// y el reproductor de audio-stickers no lo acepta, así que se reempaqueta con la forma de WhatsApp.
 
 const OGG_CRC = (() => {
     const table = new Uint32Array(256)
@@ -89,6 +96,7 @@ const oggCrc = (buf) => {
     return crc
 }
 
+// Paquetes de un ogg (incluye OpusHead y OpusTags) y granule de la última página.
 function oggPackets(buf) {
     const packets = []
     let pos = 0
@@ -112,6 +120,7 @@ function oggPackets(buf) {
     return { packets, lastGranule }
 }
 
+// Muestras (a 48 kHz) que dura un paquete Opus, según su byte TOC.
 function opusPacketSamples(pkt) {
     if (!pkt.length) return 0
     const config = pkt[0] >> 3
@@ -226,6 +235,7 @@ function parseWebp(b) {
     throw new Error('Unsupported WebP chunk')
 }
 
+// Duración (s) de un ogg/opus a partir del granule de la última página y el pre-skip de OpusHead.
 function oggOpusSeconds(buf) {
     try {
         const head = buf.indexOf('OpusHead')
@@ -254,6 +264,7 @@ async function encryptAndUpload(sock, plain, kind) {
     const file = Buffer.concat([enc, mac])
     const fileEncSha256 = crypto.createHash('sha256').update(file).digest()
 
+    // os.tmpdir() y no storage/temp: el recolector de basura vacía esa carpeta cada 60 s.
     const tmp = path.join(os.tmpdir(), `as-${kind}-${crypto.randomBytes(8).toString('hex')}.enc`)
     await fs.writeFile(tmp, file)
 
@@ -284,7 +295,7 @@ export async function buildAudioSticker(sock, jid, data = {}) {
 
     const audioInput = await toBuffer(data.audio, 'audio')
     const isOgg = audioInput.subarray(0, 4).toString('ascii') === 'OggS'
-    
+    // maxSeconds: recorta el audio (p. ej. a la duración del sticker animado). Sin él, un ogg se envía tal cual.
     const maxSeconds = Number(data.maxSeconds) > 0 ? Number(data.maxSeconds) : 0
     const audioBuf = (isOgg && !maxSeconds) ? audioInput : await toOpus(audioInput, maxSeconds)
     const audioMime = 'audio/ogg; codecs=opus'

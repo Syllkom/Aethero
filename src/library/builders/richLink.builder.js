@@ -1,7 +1,7 @@
 // ./library/builders/richLink.builder.js
 import crypto from 'crypto'
 import https from 'https'
-import { Canvas, loadImage } from '@napi-rs/canvas'
+import { loadCanvas } from '../media/canvasLoader.js'
 
 async function uploadMmsLinkThumbnail(sock, buffer) {
     const mediaKey = crypto.randomBytes(32)
@@ -100,6 +100,7 @@ async function uploadMmsLinkThumbnail(sock, buffer) {
 }
 
 async function generateLowResThumb(buffer, width = 80) {
+    const { Canvas, loadImage } = await loadCanvas()
     const img = await loadImage(buffer)
     const aspect = img.height / img.width
     const height = Math.max(1, Math.round(width * aspect))

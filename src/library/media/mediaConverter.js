@@ -4,15 +4,27 @@ import webp from 'node-webpmux'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { Canvas, loadImage } from '@napi-rs/canvas'
 import { getFFmpegPath } from './ffmpegResolver.js'
+import { loadCanvas } from './canvasLoader.js'
+import { withFFmpeg } from './ffmpegPool.js'
 
 const ffmpegBinary = getFFmpegPath()
 if (ffmpegBinary) {
     ff.setFfmpegPath(ffmpegBinary)
 }
 
+// Imagen → WebP 512×512 con transparencia. Usa canvas; si no está disponible
+// (p. ej. Termux de 32 bits) recurre a ffmpeg, que da el mismo resultado visual.
 async function imageBufferToWebp(mediaBuffer) {
+    let canvasLib
+    try {
+        canvasLib = await loadCanvas()
+    } catch (e) {
+        if (e?.code !== 'CAPABILITY_MISSING') throw e
+        return imageBufferToWebpFfmpeg(mediaBuffer)
+    }
+
+    const { Canvas, loadImage } = canvasLib
     const img = await loadImage(mediaBuffer)
     const canvas = new Canvas(512, 512)
     const ctx = canvas.getContext('2d')
@@ -27,6 +39,33 @@ async function imageBufferToWebp(mediaBuffer) {
     return await canvas.toBuffer('image/webp')
 }
 
+async function imageBufferToWebpFfmpeg(mediaBuffer) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stk-img-'))
+    const input = path.join(dir, 'in')
+    const output = path.join(dir, 'out.webp')
+    try {
+        fs.writeFileSync(input, mediaBuffer)
+        await withFFmpeg(() => new Promise((resolve, reject) => {
+            ff(input)
+                .outputOptions([
+                    '-vcodec', 'libwebp',
+                    '-vf', 'scale=512:512:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000',
+                    '-frames:v', '1',
+                    '-q:v', '80',
+                    '-an'
+                ])
+                .toFormat('webp')
+                .on('error', reject)
+                .on('end', resolve)
+                .save(output)
+        }))
+        return fs.readFileSync(output)
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true })
+    }
+}
+
+// Perfiles de compresión, de mejor a peor calidad. Se prueba cada uno hasta que el webp cabe en `maxBytes`.
 const WEBP_PROFILES = [
     { fps: 15, quality: 65 },
     { fps: 12, quality: 50 },
@@ -39,7 +78,7 @@ const STICKER_MAX_BYTES = 500 * 1024
 function encodeWebp(inputFile, outputFile, { fps, quality, seconds }) {
     const videoFilter = `scale=512:512:force_original_aspect_ratio=decrease,fps=${fps},format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=#00000000`
 
-    return new Promise((resolve, reject) => {
+    return withFFmpeg(() => new Promise((resolve, reject) => {
         ff(inputFile)
             .outputOptions([
                 '-vcodec', 'libwebp',
@@ -56,10 +95,13 @@ function encodeWebp(inputFile, outputFile, { fps, quality, seconds }) {
             .on('error', reject)
             .on('end', resolve)
             .save(outputFile)
-    })
+    }))
 }
 
+// `seconds`: duración máxima del sticker. `maxBytes`: peso objetivo (WhatsApp documenta 500 KB para animados).
 async function videoBufferToWebp(mediaBuffer, { seconds = 10, maxBytes = STICKER_MAX_BYTES } = {}) {
+    // os.tmpdir() y no storage/temp: el recolector de basura vacía esa carpeta cada 60 s
+    // y una compresión larga se quedaría sin archivos a mitad de camino.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stk-'))
     const input = path.join(dir, 'in.mp4')
     const output = path.join(dir, 'out.webp')
@@ -67,6 +109,7 @@ async function videoBufferToWebp(mediaBuffer, { seconds = 10, maxBytes = STICKER
     try {
         fs.writeFileSync(input, mediaBuffer)
 
+        // Los videos largos arrancan con un perfil más ligero para no repetir intentos inútiles.
         let index = seconds > 30 ? 3 : seconds > 10 ? 1 : 0
         let result = null
 

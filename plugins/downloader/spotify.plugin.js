@@ -1,5 +1,5 @@
 import { spotify } from 'btch-downloader'
-import { safeDownload } from '../../core/library/safeUrl.js'
+import { safeDownload } from '#core/library/safeUrl.js'
 
 const hostIn = (value, domains) => {
     try {

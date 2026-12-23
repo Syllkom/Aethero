@@ -165,10 +165,10 @@ Escribe `.hola` en WhatsApp y listo. Para ir más allá (middlewares, eventos de
 ```text
 index.js        Proceso padre: supervisa y reinicia al hijo
 config.js       Configuración global (prefijos, dueños, opciones)
-core/           Motor: conexión, registro de módulos, sesión y sub-bots
-handlers/       Pipeline de mensajes, ordenado por prioridad
+src/core/       Motor: conexión, registro de módulos, sesión y sub-bots
+src/handlers/   Pipeline de mensajes, ordenado por prioridad
 plugins/        Tus comandos, middlewares y eventos, por categoría
-library/        Extensiones del socket, builders, medios y scrapers
+src/library/    Extensiones del socket, builders, medios y scrapers
 storage/        Sesión y base de datos (se crea sola, no se versiona)
 ```
 
