@@ -1,5 +1,6 @@
 // ./plugins/group/rules.plugin.js
-import { Canvas, loadImage } from '@napi-rs/canvas'
+import { canvasOrStub } from '#lib/media/canvasLoader.js'
+const { Canvas, loadImage } = await canvasOrStub()
 
 export default {
     command: true, usePrefix: true,

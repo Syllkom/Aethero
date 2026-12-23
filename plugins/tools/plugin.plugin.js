@@ -1,8 +1,9 @@
 // ./plugins/tools/plugin.plugin.js
-import { Canvas, GlobalFonts } from '@napi-rs/canvas'
+import { canvasOrStub } from '#lib/media/canvasLoader.js'
 import got from 'got'
 import fs from 'fs'
 import path from 'path'
+const { Canvas, GlobalFonts } = await canvasOrStub()
 
 let fontsReady = false
 async function initFonts() {

@@ -1,3 +1,5 @@
+import { NUMEROS } from '../../core/library/memorial.js'
+
 export const buildFakeOrder = async (sock, jid, options = {}) => {
     let thumbBuffer = Buffer.alloc(0)
     if (options.image) {
@@ -20,13 +22,13 @@ export const buildFakeOrder = async (sock, jid, options = {}) => {
             orderMessage: {
                 orderId: options.orderId || 'HK_V3',
                 thumbnail: thumbBuffer,
-                itemCount: options.itemCount || 374,
+                itemCount: options.itemCount || NUMEROS.yo,
                 status: 1,
                 surface: 1,
                 message: options.message || 'HorekuOs Advanced Engine',
                 orderTitle: options.orderTitle || 'Syllkom',
                 sellerJid: botJid,
-                totalAmount1000: (options.price || 374) * 1000,
+                totalAmount1000: (options.price || NUMEROS.yo) * 1000,
                 totalCurrencyCode: options.currency || 'USD'
             }
         }

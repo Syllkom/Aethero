@@ -7,7 +7,7 @@ import { Jimp } from 'jimp'
 import { fileTypeFromBuffer } from 'file-type'
 import pb from 'protobufjs/minimal.js'
 import * as baileysNs from '@whiskeysockets/baileys'
-import { safeDownload } from '../../core/library/safeUrl.js'
+import { safeDownload } from '#core/library/safeUrl.js'
 
 const baileys = { ...baileysNs, ...(baileysNs.default || {}) }
 const Writer = pb.Writer || pb.default?.Writer

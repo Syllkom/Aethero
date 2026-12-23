@@ -1,7 +1,8 @@
 // ./plugins/tools/toimg.plugin.js
-import { Canvas, loadImage } from '@napi-rs/canvas'
+import { canvasOrStub } from '#lib/media/canvasLoader.js'
 import webp from 'node-webpmux'
 import { generateWAMessageContent } from '@whiskeysockets/baileys'
+const { Canvas, loadImage } = await canvasOrStub()
 
 async function cleanWebpExif(buffer) {
     try {

@@ -4,7 +4,7 @@ import fs from 'fs'
 import path from 'path'
 import { performance } from 'perf_hooks'
 import moment from 'moment-timezone'
-import { countTotalCommands, inspectPlugins } from '../../library/pluginInspector.js'
+import { countTotalCommands, inspectPlugins } from '#lib/pluginInspector.js'
 
 let botVersion = '1.0.0'
 try {

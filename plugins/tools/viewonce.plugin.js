@@ -1,5 +1,5 @@
 // ./plugins/tools/viewonce.plugin.js
-import { resolveMessage } from '../../core/library/message.js'
+import { resolveMessage } from '#core/library/message.js'
 
 export default {
     command: true,

@@ -1,9 +1,10 @@
 // ./plugins/main/ping.plugin.js
 import { performance } from 'perf_hooks'
-import { Canvas, GlobalFonts } from '@napi-rs/canvas'
+import { canvasOrStub } from '#lib/media/canvasLoader.js'
 import got from 'got'
 import fs from 'fs'
 import path from 'path'
+const { Canvas, GlobalFonts } = await canvasOrStub()
 
 let pingFontsLoaded = false
 async function loadPingFonts() {

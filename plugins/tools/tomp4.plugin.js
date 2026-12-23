@@ -3,9 +3,10 @@ import { spawn } from 'child_process'
 import fs from 'fs/promises'
 import path from 'path'
 import webp from 'node-webpmux'
-import { Canvas, loadImage } from '@napi-rs/canvas'
+import { canvasOrStub } from '#lib/media/canvasLoader.js'
 import { generateWAMessageContent } from '@whiskeysockets/baileys'
-import { getFFmpegPath } from '../../library/media/ffmpegResolver.js'
+import { getFFmpegPath } from '#lib/media/ffmpegResolver.js'
+const { Canvas, loadImage } = await canvasOrStub()
 
 const BG_COLOR = '#ffffff'
 

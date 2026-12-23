@@ -1,6 +1,6 @@
 // ./plugins/tools/sticker.plugin.js
 import crypto from 'crypto'
-import { imageWebp, videoWebp, stickerWebp } from '../../library/media/mediaConverter.js'
+import { imageWebp, videoWebp, stickerWebp } from '#lib/media/mediaConverter.js'
 
 const DEFAULTS = { packname: 'Aethero', author: 'Aethero by Orwyth' }
 

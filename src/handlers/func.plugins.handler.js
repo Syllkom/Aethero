@@ -1,4 +1,6 @@
 // ./handlers/func.plugins.handler.js
+import { missing } from '../core/library/capabilities.js'
+
 export default {
     enabled: true,
     priority: Infinity,
@@ -34,6 +36,14 @@ export default {
 
         try {
             if (this.plugin) {
+                // `requires: ['canvas', 'ffmpeg']` en el plugin: si falta algo, se avisa y no se ejecuta.
+                if (Array.isArray(this.plugin.requires) && this.plugin.requires.length) {
+                    const lacking = await missing(this.plugin.requires)
+                    if (lacking.length) {
+                        await this.reply?.(`⚠️ Este comando necesita *${lacking.join(', ')}*, que no está disponible en este equipo.`)
+                        return
+                    }
+                }
                 return await this.plugin.script(this, {
                     plugin: plugins,
                     plugins: plugins,
@@ -51,6 +61,12 @@ export default {
 
             if (is428) throw e
 
+            if (e?.code === 'CAPABILITY_MISSING') {
+                console.warn(`[capabilities] ${e.message}`)
+                await this.reply?.(`⚠️ Este comando necesita *${e.capability}*, que no está disponible en este equipo.`).catch?.(() => {})
+                return
+            }
+            void global.bus?.emit('plugin.error', { plugin: this.plugin, error: e, m: this })
             console.error('Plugin Execution Error:', e)
             return
         }

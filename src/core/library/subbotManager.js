@@ -1,8 +1,7 @@
 // ./core/library/subbotManager.js
 import path from 'path'
 import { Manager } from 'baileys-ipc'
-import { resolveMessage } from './message.js'
-import { isOwnEcho, isStale } from './ownEcho.js'
+import { shouldIgnore, buildMessage, sortHandlers, runHandlers } from './pipeline.js'
 import { dbStorage, createDbInstance } from './hyperDBAdapter.js'
 import socketExtensions from '../../library/socket.extensions.js'
 
@@ -89,78 +88,18 @@ export async function initSubbotManager({ modules, mainLogic }) {
 
             for (const rawMessage of messages) {
                 if (!rawMessage || !rawMessage.message) continue
-                if (rawMessage.key?.fromMe && isOwnEcho(rawMessage.key.id)) continue
-                if (upsertType === 'append' && isStale(rawMessage.messageTimestamp)) continue
+                if (shouldIgnore(rawMessage, upsertType)) continue
 
-                const message = resolveMessage(rawMessage.message)
-
-                const m = {
-                    key: rawMessage.key,
-                    message: rawMessage.message,
-                    get raw() { return rawMessage },
-                    id: rawMessage.key.id,
-                    category: message.category,
-                    type: message.type,
-
-                    get messageData() { return message.messageData },
-                    contextInfo: message.messageData?.contextInfo,
-                    messageTimestamp: rawMessage.messageTimestamp,
-                    broadcast: rawMessage.broadcast,
-                    pushName: rawMessage.pushName
-                }
-
-                if (m.contextInfo?.quotedMessage) {
-                    const botId = sock.user?.id?.split(':')[0]
-                    const quotedId = m.contextInfo.stanzaId
-                    const remoteJid = m.contextInfo.remoteJid || m.raw.key.remoteJid
-                    const participant = m.contextInfo.participant || remoteJid
-                    const fromMe = participant.split(':')[0] === botId || participant === sock.user?.lid
-
-                    const quotedKey = {
-                        remoteJid,
-                        fromMe,
-                        id: quotedId,
-                        participant
-                    }
-
-                    const realMessagePayload = m.contextInfo.quotedMessage
-                    const quoted = resolveMessage(realMessagePayload)
-
-                    m.quoted = {
-                        key: quotedKey,
-                        id: quotedId,
-                        type: quoted.type,
-                        category: quoted.category,
-                        get messageData() { return quoted.messageData },
-                        contextInfo: quoted.messageData?.contextInfo || m.contextInfo,
-                        quotedType: m.contextInfo?.quotedType,
-                        message: realMessagePayload,
-                        quotedMessage: m.contextInfo.quotedMessage,
-                        rawMessage: m.contextInfo.quotedMessage,
-                        raw: { key: quotedKey, message: m.contextInfo.quotedMessage },
-                        fakeObj: { key: quotedKey, message: realMessagePayload }
-                    }
-                }
-
+                // Sin loadQuoted: en un sub-bot, m.quoted se arma solo con lo que trae la cita.
+                const m = await buildMessage(rawMessage, { sock })
                 m.sock = sock
 
                 try {
-                    const control = { end: false }
-                    const files = mainLogic.query({ enabled: true })
-                    const sorted = files.sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity))
-
-                    await dbStorage.run(subDb, async () => {
-                        for (const handler of sorted) {
-                            if (control.end) break
-                            await handler.script.call(m, {
-                                sock,
-                                conn: sock,
-                                control,
-                                modules
-                            })
-                        }
-                    })
-                    
+                    await dbStorage.run(subDb, () => runHandlers(m, {
+                        handlers: sortHandlers(mainLogic.query({ enabled: true })),
+                        getSock: () => sock,
+                        args: { conn: sock, modules }
+                    }))
                 } catch (err) {
                     console.error(`[SubBot:${session.id}] Error en pipeline:`, err.stack || err)
                 }
@@ -170,9 +109,11 @@ export async function initSubbotManager({ modules, mainLogic }) {
         session.on('open', async () => {
             console.log(`[SubBot:${session.id}] Sesion conectada con exito`)
             await bindSubbotSocket(session)
+            void global.bus?.emit('subbot.open', { id: session.id })
         })
 
         session.on('close', ({ statusCode, loggedOut }) => {
+            void global.bus?.emit('subbot.close', { id: session.id, statusCode, loggedOut })
             if (loggedOut) console.log(`[SubBot:${session.id}] Sesion cerrada desde WhatsApp (${statusCode})`)
         })
     }
