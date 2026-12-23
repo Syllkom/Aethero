@@ -45,6 +45,9 @@ import { summary as capabilitiesSummary } from './library/capabilities.js'
 import { shouldIgnore, buildMessage, sortHandlers, runHandlers } from './library/pipeline.js'
 import { createBus } from './library/bus.js'
 import { NUMEROS, dedicatoria } from './library/memorial.js'
+import { exigirMemorial } from './library/guardian.js'
+
+await exigirMemorial()
 
 global.bus = createBus()
 
