@@ -1,6 +1,6 @@
 # Vinculación (QR, código de 8 dígitos y Android)
 
-Cómo se vincula el bot principal y qué hacer cuando se atasca. Código: `core/index.js` (menú), `core/library/waClient.js` y `core/library/pairing.js` (código de 8 dígitos).
+Cómo se vincula el bot principal y qué hacer cuando se atasca. Código: `src/core/index.js` (menú), `src/core/library/waClient.js` y `src/core/library/pairing.js` (código de 8 dígitos).
 
 ## Modos ✅
 
@@ -30,7 +30,7 @@ Registros que verás en consola:
 | `[pairing] No se pudo pedir el código: …` | Se agotaron los reintentos; revisa la conexión. |
 | `[pairing] WhatsApp rechazó reutilizar el código; se generará uno nuevo.` | Normal tras un rechazo; usa el código nuevo. |
 
-API de `core/library/pairing.js`: `isValidPin`, `formatPin`, `resetPinMemory`, `isPaired(creds)`, `requestPin({ sock, phone, code, retryDelays, log, wait, stop })`, `createPinFlow({ sock, creds, phone, customCode, emit, log, fallbackMs, retryDelays, wait })`.
+API de `src/core/library/pairing.js`: `isValidPin`, `formatPin`, `resetPinMemory`, `isPaired(creds)`, `requestPin({ sock, phone, code, retryDelays, log, wait, stop })`, `createPinFlow({ sock, creds, phone, customCode, emit, log, fallbackMs, retryDelays, wait })`.
 
 ## Vincular como Android (`config.platform`) ✅
 

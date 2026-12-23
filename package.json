@@ -4,6 +4,11 @@
   "description": "Framework Event-Driven modular para bots de WhatsApp (Node.js ≥22.13) con aislamiento de procesos y pipeline de handlers encadenados.",
   "type": "module",
   "main": "index.js",
+  "imports": {
+    "#core/*": "./src/core/*",
+    "#lib/*": "./src/library/*",
+    "#handlers/*": "./src/handlers/*"
+  },
   "scripts": {
     "postinstall": "node scripts/patch-baileys.mjs",
     "start": "node index.js",

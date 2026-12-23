@@ -18,6 +18,8 @@ Valores actuales de la rama `framework` (`config.js`):
 | `alwaysOnline` | `false` | Presencia `available` permanente; si es `false` el bot se muestra `unavailable`. |
 | `antiCall` | `true` | Rechaza llamadas entrantes salvo las de `antiCallWhitelist`. |
 | `antiCallWhitelist` | `[""]` | Números o JIDs que pueden llamar. ⚠️ El valor por defecto es una cadena vacía, que coincide con **cualquier** llamante (`caller.includes("")` es siempre `true`). Déjalo como `[]` o con números reales. |
+| `ffmpegConcurrency` | `0` | Conversiones ffmpeg simultáneas. `0` = automático (1 en Termux, 2 en el resto). Ver [Arquitectura](architecture.md#tareas-pesadas-y-cola-de-salida-). |
+| `outbox` | `{ enabled: false }` | Cola de salida ordenada por chat: `{ enabled, perChat = 1, global = 10, minIntervalMs = 0 }`. Ver [Arquitectura](architecture.md#tareas-pesadas-y-cola-de-salida-). |
 | `humanizer` | `false` | `true`: texto normal con "escribiendo…". `false`: respuestas interactivas. Ver [Primeros pasos](getting-started.md#dos-formas-de-responder). |
 | `iconAI` | no definida | Si es `true`, los mensajes a chats privados llevan el nodo `biz_bot` (ícono de bot). |
 
@@ -66,10 +68,10 @@ Define qué carpetas se vigilan, con qué sufijo y qué valores por defecto reci
 | Carpeta | Sufijo | Valores por defecto |
 |---|---|---|
 | `plugins/` | `.plugin.js` | `usePrefix: true`, `stubtype: false`, `command: false` |
-| `handlers/` (**`mainLogic: true`**) | `.handler.js` | `enabled: true` |
-| `library/scrapers/` | `.scraper.js` | `enable: true` |
-| `library/` | `.extensions.js` | `enable: true` |
-| `library/builders/` | `.builder.js` | `enable: true` |
+| `src/handlers/` (**`mainLogic: true`**) | `.handler.js` | `enabled: true` |
+| `src/library/scrapers/` | `.scraper.js` | `enable: true` |
+| `src/library/` | `.extensions.js` | `enable: true` |
+| `src/library/builders/` | `.builder.js` | `enable: true` |
 
 Solo una carpeta puede llevar `mainLogic: true`: es la que ejecuta el pipeline de mensajes.
 

@@ -6,15 +6,16 @@ import { imageWebp, videoWebp } from './media/mediaConverter.js'
 import $base from '../core/library/hyperDBAdapter.js'
 import { markSent } from '../core/library/ownEcho.js'
 
-import { buildCatalog, buildOrder, buildPayment, buildInvoice, buildProductList } from './builders/commerce.builder.js'
-import { buildLocationMenu, buildInteractiveMenu, buildCards, buildMediaMenu, buildPollSnapshot, buildProductMenu, buildAdMenu, executeAlbumMessage, buildOrderStatusMenu, buildLocationButtons, buildPairedMedia } from './builders/interactive.builder.js'
 import { buildFakeOrder, buildFakePayment, buildFakeInvoice, buildFakeLink, buildFakeCatalog } from './builders/fakeContext.builder.js'
 import { sendStickerPack } from './builders/stickerPack.builder.js'
 import { AIRich, Toolkit as MessageToolkit } from './builders/aiRich.builder.js'
 import { AIMuse } from './builders/aiMuse.builder.js'
 import { proto } from '@whiskeysockets/baileys'
-import { buildRichLink } from './builders/richLink.builder.js'
-import { buildAudioSticker } from './builders/audioSticker.builder.js'
+import { registerBuilder, unregisterBuilder, listBuilders, dispatchBuilder } from './builderRegistry.js'
+import { registerDefaultBuilders } from './builders/defaults.js'
+import { installOutbox } from '../core/library/outbox.js'
+
+registerDefaultBuilders()
 
 const generateID = () => 'HK_' + Date.now().toString(36) + Math.random().toString(36).substring(2)
 
@@ -255,89 +256,8 @@ export default async function (sock) {
 
             const mergeNodes = (builderNodes) => [...globalNodes, ...(builderNodes || [])]
 
-            if (content.invoice) {
-                const { message, nodes } = await buildInvoice(sock, jid, content.invoice, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.catalog) {
-                const { message, nodes } = await buildCatalog(sock, jid, content.catalog, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.order) {
-                const { message, nodes } = await buildOrder(sock, jid, content.order, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.productList || content.listProducts) {
-                const { message, nodes } = await buildProductList(sock, jid, content.productList || content.listProducts, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.payment) {
-                const { message, nodes } = await buildPayment(sock, jid, content.payment, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.album) {
-                options.additionalNodes = globalNodes.length > 0 ? globalNodes : undefined
-                return await executeAlbumMessage(sock, jid, content.album, options)
-            }
-            if (content.locationMenu) {
-                const { message, nodes } = await buildLocationMenu(sock, jid, content.locationMenu, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.interactiveMenu) {
-                const { message, nodes } = await buildInteractiveMenu(sock, jid, content.interactiveMenu, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.mediaMenu) {
-                const { message, nodes } = await buildMediaMenu(sock, jid, content.mediaMenu, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.cards) {
-                const { message, nodes } = await buildCards(sock, jid, content.cards, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.productMenu) {
-                const { message, nodes } = await buildProductMenu(sock, jid, content.productMenu, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.adMenu) {
-                const { message, nodes } = await buildAdMenu(sock, jid, content.adMenu, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.orderStatusMenu) {
-                const { message, nodes } = await buildOrderStatusMenu(sock, jid, content.orderStatusMenu, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.pollSnapshot) {
-                const { message, nodes } = await buildPollSnapshot(sock, jid, content.pollSnapshot, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.locationButtons || content.buttonsMenu) {
-                const { message, nodes } = await buildLocationButtons(sock, jid, content.locationButtons || content.buttonsMenu, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.richLink || content.linkPreview) {
-                const { message, nodes } = await buildRichLink(sock, jid, content.richLink || content.linkPreview, options)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content.stickerPack) {
-                return await sendStickerPack(sock, jid, content.stickerPack, options)
-            }
-            if (content.audioSticker) {
-                const { message, nodes } = await buildAudioSticker(sock, jid, content.audioSticker)
-                return await sock.relayMessage(jid, message, { messageId: msgId, additionalNodes: mergeNodes(nodes) })
-            }
-            if (content instanceof AIRich || content instanceof AIMuse) {
-                return await content.send(jid, options)
-            }
-            if (content.aiMuse) {
-                return await content.aiMuse.send(jid, options)
-            }
-            if (content.aiRich) {
-                return await content.aiRich.send(jid, options)
-            }
-            if (content.pairedMedia) {
-                return await buildPairedMedia(sock, jid, content.pairedMedia, options)
-            }
+            const dispatched = await dispatchBuilder({ sock, jid, content, options, msgId, globalNodes, mergeNodes })
+            if (dispatched.handled) return dispatched.result
 
             options.additionalNodes = globalNodes.length > 0 ? globalNodes : undefined
             options.messageId = msgId
@@ -349,6 +269,8 @@ export default async function (sock) {
             }
             return sent
         }
+
+        sock.builders = { register: registerBuilder, unregister: unregisterBuilder, list: listBuilders }
 
         sock.fakeOrder = (jid, opts) => buildFakeOrder(sock, jid, opts)
         sock.fakeCatalog = (jid, data, opts) => buildFakeCatalog(sock, jid, data, opts)
@@ -432,6 +354,9 @@ export default async function (sock) {
             if (!Array.isArray(userHistory.data)) return null
             return userHistory.data.find(m => m.key.id === id)
         }
+
+        // Cola de salida (desactivada por defecto): global.config.outbox = { enabled: true, … }
+        if (global.config?.outbox?.enabled) installOutbox(sock, global.config.outbox)
 
     } catch (e) {
         console.error('SocketExtensions Error:', e)

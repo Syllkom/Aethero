@@ -5,7 +5,7 @@
 | Requisito | Detalle |
 |---|---|
 | Node.js | **≥ 22.13**. La sesión de WhatsApp se guarda con `node:sqlite` ✅. Antes de la 22.13 ese módulo exige `--experimental-sqlite` y Aethero no pasa esa bandera al proceso hijo. ⚠️ `package.json` declara hoy `engines.node >= 23.13.0` (más estricto que la descripción y el README); con npm, un Node 22 solo recibe un aviso, no un error. |
-| Sistema | Linux (x64/ARM64), macOS, Windows y Android (Termux). ⚠️ `@napi-rs/canvas` solo trae binario para Android **arm64**: en Termux de 32 bits (`getprop ro.product.cpu.abi` = `armeabi-v7a`) no carga y los plugins que lo usan fallan. |
+| Sistema | Linux (x64/ARM64), macOS, Windows y Android (Termux). ⚠️ `@napi-rs/canvas` solo trae binario para Android **arm64**: en Termux de 32 bits (`getprop ro.product.cpu.abi` = `armeabi-v7a`) no carga: el bot arranca igual, pero los plugins que dibujan con canvas no funcionan (los stickers de imagen sí, vía ffmpeg). |
 | ffmpeg | Necesario para stickers animados y conversión de video. Se instala `ffmpeg-static` como dependencia opcional; si falla, instala ffmpeg del sistema. |
 | Git | Las dependencias `@syllkom/hyper-db` y `baileys-ipc` se descargan desde GitHub (el `.npmrc` del repo incluye `allow-git=root`, necesario en npm 12). |
 

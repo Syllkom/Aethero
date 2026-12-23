@@ -1,6 +1,6 @@
 # API del socket (`sock`)
 
-`sock` es el socket de Baileys con las extensiones de `library/socket.extensions.js`, aplicadas al abrir la conexión ✅. Todo lo de Baileys sigue disponible; esto es lo que añade o cambia.
+`sock` es el socket de Baileys con las extensiones de `src/library/socket.extensions.js`, aplicadas al abrir la conexión ✅. Todo lo de Baileys sigue disponible; esto es lo que añade o cambia.
 
 ## `sock.sendMessage(jid, content, options)`
 

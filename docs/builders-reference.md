@@ -1,14 +1,14 @@
 # Referencia de builders
 
-> **Estado: migrado del README anterior (secciones 6.0–6.16), pendiente de verificar contra el código.** La lista de claves que `sock.sendMessage` reconoce SÍ está verificada en [socket-api.md](socket-api.md). Los nombres de archivo de esta página usaban el formato antiguo (`interactive.builder.js`); hoy son `library/builders/*.builder.js`.
+> **Estado: migrado del README anterior (secciones 6.0–6.16), pendiente de verificar contra el código.** La lista de claves que `sock.sendMessage` reconoce SÍ está verificada en [socket-api.md](socket-api.md). Los nombres de archivo de esta página usaban el formato antiguo (`interactive.builder.js`); hoy son `src/library/builders/*.builder.js`.
 
 ## Builders y extensiones del socket
 
-Todas las extensiones descritas en esta sección se inyectan sobre el objeto `sock` de Baileys en `library/socket.extensions.js`, ejecutado una vez en `core/main.js` justo después de que la conexión abre: `await socketExtensions(sock)`. A partir de ahí, `sock.sendMessage(jid, content, options)` reconoce automáticamente un conjunto de claves especiales en `content` y despacha al *builder* correspondiente — **no es necesario llamar a los builders directamente**, basta con usar `sock.sendMessage` normalmente.
+Todas las extensiones descritas en esta sección se inyectan sobre el objeto `sock` de Baileys en `src/library/socket.extensions.js`, ejecutado una vez en `src/core/main.js` justo después de que la conexión abre: `await socketExtensions(sock)`. A partir de ahí, `sock.sendMessage(jid, content, options)` reconoce automáticamente un conjunto de claves especiales en `content` y despacha al *builder* correspondiente — **no es necesario llamar a los builders directamente**, basta con usar `sock.sendMessage` normalmente.
 
 ### 6.0. Sistema Avanzado de Botones, Íconos Nativos y Layouts Inline (`mapButtons`)
 
-Todos los menús interactivos (`orderStatusMenu`, `mediaMenu`, `productMenu`, `interactiveMenu`, `locationMenu`) procesan su array `buttons` a través de `mapButtons()` (`library/builders/interactive.builder.js`). Este transformador soporta tanto botones convencionales como combinaciones avanzadas de **íconos nativos**, **botones compactos (`iconOnly`)** y **alineación horizontal (`inline`)**.
+Todos los menús interactivos (`orderStatusMenu`, `mediaMenu`, `productMenu`, `interactiveMenu`, `locationMenu`) procesan su array `buttons` a través de `mapButtons()` (`src/library/builders/interactive.builder.js`). Este transformador soporta tanto botones convencionales como combinaciones avanzadas de **íconos nativos**, **botones compactos (`iconOnly`)** y **alineación horizontal (`inline`)**.
 
 ---
 
@@ -297,7 +297,7 @@ await sock.sendMessage(m.chat.id, {
 }, { quoted: m.raw })
 ```
 
-`adMenu` es intencionalmente minimalista: siempre genera un único botón nativo `inapp_signup`. Es el mismo builder usado internamente por `core/main.js` para la notificación de arranque (`global.config.startupNotification`).
+`adMenu` es intencionalmente minimalista: siempre genera un único botón nativo `inapp_signup`. Es el mismo builder usado internamente por `src/core/main.js` para la notificación de arranque (`global.config.startupNotification`).
 
 ### 6.8. `album` — Envío agrupado nativo de múltiples imágenes/videos
 
@@ -434,7 +434,7 @@ A diferencia de los builders anteriores (que **envían** un mensaje), los "conte
 
 ```js
 // Cita falsa de una "orden" — usado internamente por el propio framework
-// para la notificación de arranque (core/main.js)
+// para la notificación de arranque (src/core/main.js)
 const fakeQ = await sock.fakeOrder(m.chat.id, {
     orderId: "AETHERO_V3",
     itemCount: 374,
@@ -500,7 +500,7 @@ await sock.sendSticker(m.chat.id, {
 })
 ```
 
-Internamente convierte el buffer a WebP 512×512 vía `fluent-ffmpeg` (`library/media/mediaConverter.js`) — para video recorta a los primeros 5 segundos, 15 FPS, sin audio (`-an`) y en loop — y luego incrusta el EXIF `sticker-pack-name` / `sticker-pack-publisher` / `emojis` usando `node-webpmux`.
+Internamente convierte el buffer a WebP 512×512 vía `fluent-ffmpeg` (`src/library/media/mediaConverter.js`) — para video recorta a los primeros 5 segundos, 15 FPS, sin audio (`-an`) y en loop — y luego incrusta el EXIF `sticker-pack-name` / `sticker-pack-publisher` / `emojis` usando `node-webpmux`.
 
 ```js
 // Ejemplo de comando ".s" que convierte la imagen/video citado en sticker
@@ -671,7 +671,7 @@ Detalles:
 - ⚠️ El payload generado coincide con el JSON probado, pero la renderización final depende de la versión de WhatsApp del destinatario.
 
 
-> **Nota de versión.** `addMap` y `addAlert`, y el tratamiento de `==texto==` en el texto de respaldo, llegan con la actualización de `library/builders/aiRich.builder.js` de diciembre. Si tu copia del builder no los tiene, añade ese archivo antes de usar los ejemplos de abajo.
+> **Nota de versión.** `addMap` y `addAlert`, y el tratamiento de `==texto==` en el texto de respaldo, llegan con la actualización de `src/library/builders/aiRich.builder.js` de diciembre. Si tu copia del builder no los tiene, añade ese archivo antes de usar los ejemplos de abajo.
 
 #### E. Mapas (`addMap`) ⚠️
 
@@ -806,7 +806,7 @@ Además, el mensaje de audio lleva `seconds` (se calcula de la última marca de 
 
 #### Stickers animados (video con su audio)
 
-El sticker animado debe pesar poco (WhatsApp documenta 500 KB; se han visto 796 KB funcionando, así que no es un límite duro). `videoWebp` de `library/media/mediaConverter.js` se encarga:
+El sticker animado debe pesar poco (WhatsApp documenta 500 KB; se han visto 796 KB funcionando, así que no es un límite duro). `videoWebp` de `src/library/media/mediaConverter.js` se encarga:
 
 ```javascript
 import { videoWebp } from '../../library/media/mediaConverter.js'
@@ -829,7 +829,7 @@ Para un sticker **estático con el audio de un video**, pasa el mismo video en `
 #### Detalles
 
 - Falta `audio` o `sticker` → `TypeError`. Archivo ilegible, URL con error HTTP o fallo de ffmpeg → `Error` con el motivo. Un video sin pista de audio falla en ffmpeg.
-- Usa el ffmpeg que resuelve `library/media/ffmpegResolver.js`; cada conversión tiene un límite de 60 s.
+- Usa el ffmpeg que resuelve `src/library/media/ffmpegResolver.js`; cada conversión tiene un límite de 60 s.
 - Los medios cifrados se suben con `sock.waUploadToServer`.
 - El campo `134` se escribe con un parche **único** sobre `proto.Message.encode` (se instala al primer uso). Solo actúa sobre los mensajes de este builder, así que no altera ningún otro envío; es seguro con envíos concurrentes.
 - No admite `quoted`.

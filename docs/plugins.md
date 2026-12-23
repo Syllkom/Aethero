@@ -35,7 +35,12 @@ export default {
 | `usePrefix` | `boolean` | Con prefijo (`true`) o sin él (`false`). Un mismo plugin no responde a ambos. |
 | `description`, `category`, `usage` | | Metadatos para menús de ayuda ([pluginInspector](#menús-de-ayuda)). |
 | `list` | `array` | Varios subcomandos en un archivo: `[{ category, usage }]`. |
+| `requires` | `string[]` | Capacidades que necesita (`'canvas'`, `'ffmpeg'`…). Si falta alguna, el bot avisa al usuario y no ejecuta el plugin. Ver [Arquitectura](architecture.md#capacidades-opcionales-). |
 | `script` | `function` | `(m, ctx) => any`. |
+
+Importa el código del framework con los alias (`#core/…`, `#lib/…`), no con rutas relativas: `import { safeDownload } from '#core/library/safeUrl.js'` ([Arquitectura](architecture.md#alias-de-importación-para-plugins-)).
+
+Para dibujar sin romper el arranque en equipos sin canvas, no hagas `import … from '@napi-rs/canvas'` arriba del plugin: usa `const { Canvas, loadImage } = await loadCanvas()` (de `src/library/media/canvasLoader.js`) dentro del `script` y declara `requires: ['canvas']`.
 
 `ctx` contiene: `sock`, `modules`, `plugin` / `plugins` (carpeta de plugins) y `scraper` / `scrapers` (carpeta de scrapers). Los pares son alias de lo mismo.
 
@@ -134,12 +139,12 @@ export default {
 
 ## Scrapers
 
-Archivos `*.scraper.js` en `library/scrapers/` (ignorada por git en la rama `framework`). Hay dos formas de exportar y cada una se consume distinto ✅:
+Archivos `*.scraper.js` en `src/library/scrapers/` (ignorada por git en la rama `framework`). Hay dos formas de exportar y cada una se consume distinto ✅:
 
 **A. Exports nombrados** → `scrapers.file(ruta)`
 
 ```js
-// library/scrapers/tools/danbooru.scraper.js
+// src/library/scrapers/tools/danbooru.scraper.js
 export async function getPost(id) { /* ... */ }
 ```
 ```js
@@ -150,7 +155,7 @@ const post = await danbooru?.getPost(123)
 **B. `export default { export: { ... } }`** → `scrapers.import('nombre')`
 
 ```js
-// library/scrapers/tools/frases.scraper.js
+// src/library/scrapers/tools/frases.scraper.js
 async function fetchQuote() { /* ... */ }
 export default { export: { fetchQuote } }
 ```
@@ -162,11 +167,11 @@ const fetchQuote = scrapers.import('fetchQuote')
 
 ## Otras extensiones
 
-- `library/*.extensions.js` y `library/builders/*.builder.js` están registrados, pero ⚠️ no se recargan en caliente de forma efectiva (ver [Arquitectura](architecture.md#límites-del-hot-reload)). Las extensiones del socket reales viven en `library/socket.extensions.js`.
+- `src/library/*.extensions.js` y `src/library/builders/*.builder.js` están registrados, pero ⚠️ no se recargan en caliente de forma efectiva (ver [Arquitectura](architecture.md#límites-del-hot-reload)). Las extensiones del socket reales viven en `src/library/socket.extensions.js`.
 
 ## Menús de ayuda
 
-`library/pluginInspector.js` genera listados a partir de los metadatos:
+`src/library/pluginInspector.js` genera listados a partir de los metadatos:
 
 ```js
 import { inspectPlugins, listCategoryUsage, countTotalCommands } from '../../library/pluginInspector.js'

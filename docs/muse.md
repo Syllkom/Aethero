@@ -2,7 +2,7 @@
 
 `AIMuse` es una variante de [`AIRich`](builders-reference.md#614-suite-interactiva-meta-ai--genai-sockairich) que genera mensajes estilo **Meta AI "Muse / Jarvis"**: el mismo `botForwardedMessage` + `richResponseMessage`, pero con un sobre (`passthrough_payload`) propio y con **archivos adjuntos** (audio, imagen, video, documento) subidos a WhatsApp.
 
-Archivo: `library/builders/aiMuse.builder.js`. Extiende `AIRich`, así que **todo lo de AIRich sigue disponible** (`addCode`, `addTable`, `addImage`, `addSuggest`, `addMap`…).
+Archivo: `src/library/builders/aiMuse.builder.js`. Extiende `AIRich`, así que **todo lo de AIRich sigue disponible** (`addCode`, `addTable`, `addImage`, `addSuggest`, `addMap`…).
 
 > Estado: documentado a partir del código ✅. No se probó el renderizado en WhatsApp durante este repaso ⚠️; depende de la versión del destinatario y del formato de los volcados con los que se escribió el builder.
 

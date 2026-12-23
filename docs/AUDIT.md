@@ -47,9 +47,9 @@ Documentados como ⚠️ en las guías; conviene decidir si se arreglan:
 
 ## Actualización: nuevos riches
 
-- `library/builders/aiRich.builder.js`: añadidos `addSteps` y `addStepsProgress`; `addProgressStatus` acepta `icon` (por defecto `null`, sin cambio de comportamiento). Documentados en `docs/builders-reference.md`, sección D.
+- `src/library/builders/aiRich.builder.js`: añadidos `addSteps` y `addStepsProgress`; `addProgressStatus` acepta `icon` (por defecto `null`, sin cambio de comportamiento). Documentados en `docs/builders-reference.md`, sección D.
 - `addBottomSheet` y `addFullScreenApp` existen en el código y siguen sin documentarse.
-- `library/builders/audioSticker.builder.js` (nuevo) y su rama en `sendMessage` (`content.audioSticker`). Documentado en `docs/builders-reference.md`, sección 6.17.
+- `src/library/builders/audioSticker.builder.js` (nuevo) y su rama en `sendMessage` (`content.audioSticker`). Documentado en `docs/builders-reference.md`, sección 6.17.
 
 ### Pruebas realizadas al builder de sticker con audio (offline, con subida simulada)
 
@@ -66,8 +66,8 @@ Revisión de la documentación contra los commits del 25 de noviembre al 19 de d
 
 ### Documentación añadida o reescrita
 
-- `docs/muse.md` (nuevo): `AIMuse` (`library/builders/aiMuse.builder.js`), adjuntos y conversión de Markdown.
-- `docs/pairing.md` (nuevo): flujo del código de 8 dígitos (`core/library/pairing.js`), `config.platform` y `scripts/patch-baileys.mjs`.
+- `docs/muse.md` (nuevo): `AIMuse` (`src/library/builders/aiMuse.builder.js`), adjuntos y conversión de Markdown.
+- `docs/pairing.md` (nuevo): flujo del código de 8 dígitos (`src/core/library/pairing.js`), `config.platform` y `scripts/patch-baileys.mjs`.
 - `docs/subbots.md` (reescrito): la API antigua (`spawnSubbot({ connectType, phoneNumber })`, `InstancesActive`, `getInstance`, `destroyInstance`) ya no existe; ahora es el `Manager` de `baileys-ipc-rewrite` con `auth: { mode }`. Payloads de eventos contrastados con su código fuente.
 - `docs/builders-reference.md`: AIRich con `addMap`, `addAlert`, `addAudioPlayer`, `addPriceCarousel`, `addLabel`, `addEmbeddedScreen`, `set*`; resaltado `==texto==` (ya sin llaves); sección 6.17 reescrita (Ogg al estilo WhatsApp, `maxSeconds`, `videoWebp` con `seconds`/`maxBytes` y perfiles); 6.18 Muse.
 - `docs/architecture.md`: errores no controlados (`unhandledRejection` solo se registra; `uncaughtException` y 428/774 terminan el hijo), `GroupCache`, `ownEcho`, `safeUrl`.
@@ -92,10 +92,10 @@ Revisión de la documentación contra los commits del 25 de noviembre al 19 de d
 9. `package.json` declara `engines.node >= 23.13.0`, pero la descripción y el README dicen 22.13 y `node:sqlite` funciona desde 22.13.
 10. `@whiskeysockets/baileys` sigue con rango `^7.2.1`; una versión nueva puede cambiar el emparejamiento (ya ocurrió con 7.2.4).
 11. `config.js` incluye un número real en `userRoles` y `platform: 'android'` por defecto.
-12. `@napi-rs/canvas` no carga en Termux de 32 bits y no hay respaldo.
-13. `core/library/safeUrl.js` está implementado pero ningún archivo del framework lo usa todavía.
+12. ~~`@napi-rs/canvas` no carga en Termux de 32 bits y el bot no arrancaba.~~ Resuelto: carga perezosa (`canvasLoader.js`), capacidades y respaldo de ffmpeg para stickers de imagen. Pendiente: migrar a `loadCanvas()` los plugins que importan canvas directamente.
+13. `src/core/library/safeUrl.js` está implementado pero ningún archivo del framework lo usa todavía.
 14. `AIMuse` no sobrescribe `buildEdit`/`sendEdit` de AIRich.
-15. El comentario de `library/media/mediaConverter.js` aún dice que `storage/temp` se vacía cada 60 s (ya no es así).
+15. El comentario de `src/library/media/mediaConverter.js` aún dice que `storage/temp` se vacía cada 60 s (ya no es así).
 
 ### Sin verificar contra WhatsApp real
 
@@ -103,3 +103,24 @@ Revisión de la documentación contra los commits del 25 de noviembre al 19 de d
 - Mapas con coordenadas arbitrarias y lugares sin horario (el formato coincide con un volcado real, pero con otros datos no se ha probado).
 - Todo `AIMuse` (documentado desde el código).
 - `setMemberLabel`, `addBottomSheet`, `addFullScreenApp`.
+
+## Refactor de arquitectura (diciembre de 2026)
+
+Cambios sin alterar el comportamiento externo, cada uno verificado con pruebas durante el desarrollo (el repositorio ya no las incluye):
+
+- `src/core/library/pipeline.js`: el armado de `m` y el bucle de handlers estaban **duplicados** en `src/core/main.js` y `src/core/library/subbotManager.js`. Ahora hay una sola implementación. Comparado con el código anterior sobre 7 casos (mensaje plano, citas con y sin historial, cita al bot, `lid`, envoltorio efímero): resultados idénticos.
+- `src/library/builderRegistry.js` + `src/library/builders/defaults.js`: `sock.sendMessage` deja de ser una cadena de ~20 `if`. Comparado con el `sendMessage` anterior sobre 24 combinaciones (6 contenidos × privado/grupo × `iconAI` activado/desactivado): salidas idénticas.
+- `src/core/library/capabilities.js` + `src/library/media/canvasLoader.js`: capacidades opcionales y `requires` en plugins.
+- `src/core/library/queue.js`, `src/core/library/outbox.js`, `src/library/media/ffmpegPool.js`: cola con claves, límite de ffmpeg (activo) y cola de salida (desactivada por defecto).
+- Estructura: `core/`, `handlers/` y `library/` pasan a `src/`; `assets/` y este archivo a `docs/`. Alias `#core/*`, `#lib/*`, `#handlers/*` para plugins y `scripts/migrate-plugin-imports.mjs` (probado sobre los 101 archivos de `plugins/` y scrapers de la rama `main`: 13 imports reescritos, todos resuelven).
+- `src/library/media/canvasLoader.js`: `canvasOrStub()` para plugins con `import` estático de canvas, más `scripts/migrate-canvas-imports.mjs` (codemod idempotente que conserva CRLF). Sobre los 91 plugins de `main`: 20 migrados; con canvas bloqueado los 91 cargan y el bot arranca (antes, los 20 impedían el arranque). Dibujar sin canvas lanza `CapabilityError` y el handler responde "este comando necesita *canvas*".
+- `src/core/library/bus.js`: bus de eventos con nombres registrados (`global.bus`), ver [architecture.md](architecture.md#bus-de-eventos).
+
+Hallazgos nuevos:
+
+16. En `buildMessage` (antes inline en `main.js` y `subbotManager.js`), `m.quoted.key.fromMe` se calcula con `participant.split(':')[0] === botId`. Si el participante es un JID **sin** sufijo de dispositivo (`5199…@s.whatsapp.net`, lo habitual al citar un mensaje del bot) se compara `'5199…@s.whatsapp.net'` con `'5199…'` y da `false`. Solo da `true` con sufijo de dispositivo o con `lid`. **Corregido**: `buildMessage` compara ahora el usuario del JID (sin `:dispositivo`, y `c.us` = `s.whatsapp.net`) contra `sock.user.id` y `sock.user.lid`, verificado con JID sin sufijo, `c.us`, `lid` y usuarios con prefijo parecido (estos dan `false`). ⚠️ Es un cambio de comportamiento: `m.quoted.key.fromMe` pasa a ser `true` cuando antes era `false`. No lo probé en WhatsApp.
+17. `global.db` ya estaba aislado por sub-bot con `AsyncLocalStorage` (la versión anterior de esta documentación sugería lo contrario; corregido).
+18. `src/library/media/mediaConverter.js` y `src/library/builders/richLink.builder.js` importaban canvas de forma estática (el bot no arrancaba sin canvas). Corregido.
+
+19. No hay evidencia en el repositorio de que WhatsApp penalice ráfagas de mensajes; por eso la cola de salida con espaciado nace **desactivada** y con `minIntervalMs: 0`. La parte con beneficio medido es el límite de ffmpeg.
+20. `KeyedQueue` tenía dos defectos que las pruebas detectaron antes de entregar: avisaba a quien pidió la tarea antes de liberar el turno (estadísticas desactualizadas) y su temporizador de espera usaba `unref()` (el proceso podía terminar con tareas pendientes). Corregidos.

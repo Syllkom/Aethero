@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Aethero Framework" width="100%">
+  <img src="docs/assets/banner.svg" alt="Aethero Framework" width="100%">
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/features.svg" alt="Aislado, hot-reload, pipeline y sub-bots" width="100%">
+  <img src="docs/assets/features.svg" alt="Aislado, hot-reload, pipeline y sub-bots" width="100%">
 </p>
 
 ## Inicio rápido
@@ -44,7 +44,7 @@ En el primer arranque eliges vincular por **QR** o por **código de 8 dígitos**
 > [!NOTE]
 > Funciona igual en Linux, macOS, Windows y Android con Termux (`pkg install git nodejs ffmpeg`). Ya no hace falta una rama aparte para Android: pon `platform: 'android'` en `config.js` para vincular como dispositivo Android. Ojo: `@napi-rs/canvas` no tiene binario para Termux de 32 bits.
 
-<p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"></p>
 
 ## Tu primer plugin
 
@@ -62,15 +62,15 @@ export default {
 Guárdalo y escribe `.ping` en WhatsApp. No reinicies nada: el hot-reload lo detecta. Hay cuatro tipos de plugin:
 
 <p align="center">
-  <img src="assets/plugin-types.svg" alt="Tipos de plugin: command, before, stubtype y reaction" width="100%">
+  <img src="docs/assets/plugin-types.svg" alt="Tipos de plugin: command, before, stubtype y reaction" width="100%">
 </p>
 
-<p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"></p>
 
 ## Cómo funciona
 
 <p align="center">
-  <img src="assets/pipeline.svg" alt="Proceso padre, proceso hijo y pipeline de handlers" width="100%">
+  <img src="docs/assets/pipeline.svg" alt="Proceso padre, proceso hijo y pipeline de handlers" width="100%">
 </p>
 
 El detalle de cada paso, con sus prioridades exactas, está plegado aquí abajo.
@@ -98,7 +98,7 @@ El detalle de cada paso, con sus prioridades exactas, está plegado aquí abajo.
 
 </details>
 
-<p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"></p>
 
 ## Documentación
 
@@ -132,15 +132,15 @@ Toda la documentación técnica está en [`docs/`](docs/README.md), escrita a pa
   </tr>
 </table>
 
-<p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"></p>
 
 ## Estructura
 
 <p align="center">
-  <img src="assets/structure.svg" alt="Estructura de carpetas del proyecto" width="100%">
+  <img src="docs/assets/structure.svg" alt="Estructura de carpetas del proyecto" width="100%">
 </p>
 
-<p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"></p>
 
 ## ¿Y los plugins?
 
@@ -151,7 +151,7 @@ Esta rama no trae ninguno. Si prefieres un bot listo para usar:
 | [`essentials`](https://github.com/Syllkom/Aethero/tree/essentials) | Bot ligero para producción: descargas, grupos, herramientas y moderación. |
 | [`main`](https://github.com/Syllkom/Aethero/tree/main) | La experiencia completa, con RPG, gacha, juegos y más. |
 
-<p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"></p>
 
 ## Créditos y licencia
 

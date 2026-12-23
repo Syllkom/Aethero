@@ -6,7 +6,7 @@ import chalk from 'chalk'
 import dotenv from 'dotenv'
 dotenv.config()
 
-import base from './core/library/hyperDBAdapter.js'
+import base from './src/core/library/hyperDBAdapter.js'
 global.db = base
 
 global.googleApiKey = process.env.GOOGLE_API_KEY || ''
@@ -39,6 +39,8 @@ global.config = {
     alwaysOnline: false,
     antiCall: true,
     humanizer: false, // true = texto normal, false = interfaz interactiva
+    ffmpegConcurrency: 0, // conversiones ffmpeg simultáneas; 0 = automático (1 en Termux, 2 en el resto)
+    outbox: { enabled: false }, // true = envíos ordenados por chat; ver docs/architecture.md
     antiCallWhitelist: [
         ""
     ]
@@ -86,7 +88,7 @@ global.SCRAPERS_MSG = {
 
 global.$dir_main = {
     plugins: path.resolve('./plugins'),
-    handlers: path.resolve('./handlers'),
+    handlers: path.resolve('./src/handlers'),
     creds: path.resolve('./storage/creds'),
     store: path.resolve('./storage/store'),
     temp: path.resolve('./storage/temp'),

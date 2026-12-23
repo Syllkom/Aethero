@@ -3,6 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import { spawn } from 'child_process'
 import { getFFmpegPath } from './ffmpegResolver.js'
+import { withFFmpeg } from './ffmpegPool.js'
 
 function randomName(ext) {
     return Math.floor(Math.random() * 10000) + ext
@@ -22,7 +23,7 @@ export async function gifToMp4(buffer) {
 
     const ffmpegBinary = getFFmpegPath()
 
-    return new Promise((resolve, reject) => {
+    return withFFmpeg(() => new Promise((resolve, reject) => {
         const ffm = spawn(ffmpegBinary, [
             '-y',
             '-i', input,
@@ -49,5 +50,5 @@ export async function gifToMp4(buffer) {
                 reject(e)
             }
         })
-    })
+    }))
 }

@@ -39,10 +39,14 @@ import db from './library/hyperDBAdapter.js'
 import '../library/garbageCollector.js'
 import { MakeClient } from './library/waClient.js'
 import { ModuleRegistry } from './library/modules.js'
-import { resolveMessage } from './library/message.js'
 import socketExtensions from '../library/socket.extensions.js'
 import { initSubbotManager } from './library/subbotManager.js'
-import { isOwnEcho, isStale } from './library/ownEcho.js'
+import { summary as capabilitiesSummary } from './library/capabilities.js'
+import { shouldIgnore, buildMessage, sortHandlers, runHandlers } from './library/pipeline.js'
+import { createBus } from './library/bus.js'
+import { NUMEROS, dedicatoria } from './library/memorial.js'
+
+global.bus = createBus()
 
 process.on('unhandledRejection', (reason) => {
     console.error('[unhandledRejection]', reason?.stack || reason)
@@ -63,6 +67,9 @@ global.scrapers = modules.getFolder('scrapers')
 const mainFolderName = path.basename(mainModule.folder)
 const mainLogic = modules.getFolder(mainFolderName)
 
+console.log(dedicatoria())
+capabilitiesSummary().then(line => console.log('capacidades:', line)).catch(() => {})
+
 async function bindSocket(sock) {
     if (!sock) return
     global.subbots = await initSubbotManager({ modules, mainLogic })
@@ -78,6 +85,7 @@ async function StartBot() {
 
     mainBot.events.on('connection', async (update) => {
         process.send(update)
+        if (update.type !== 'open') void global.bus.emit('bot.close', { update })
 
         if (update.type === 'restart' || (update.type === 'error' && update.reasonCode === 428)) {
             console.log(chalk.yellow('ⓘ Conexión caída detectada. Reiniciando cliente...'))
@@ -92,6 +100,7 @@ async function StartBot() {
         if (update.type === 'open') {
             if (mainBot.sock) {
                 await bindSocket(mainBot.sock)
+                void global.bus.emit('bot.open', { sock: mainBot.sock })
             }
 
             if (global.config?.startupNotification && mainBot.sock) {
@@ -102,10 +111,10 @@ async function StartBot() {
 
                     const fakeQ = await mainBot.sock.fakeOrder(rootJid, {
                         orderId: 'AETHERO_V3',
-                        itemCount: 374,
+                        itemCount: NUMEROS.yo,
                         message: 'Powered by Syllkom',
                         orderTitle: 'Aethero Store',
-                        price: 374,
+                        price: NUMEROS.yo,
                         currency: 'USD'
                     })
 
@@ -138,96 +147,31 @@ async function StartBot() {
         const activeSock = mainBot.sock || initialSock
         if (!rawMessages || !activeSock) return
 
-        for (let rawMessage of rawMessages) {
-            if (!rawMessage) continue
-            if (rawMessage.key?.fromMe && isOwnEcho(rawMessage.key.id)) continue
-            if (upsertType === 'append' && isStale(rawMessage.messageTimestamp)) continue
+        for (const rawMessage of rawMessages) {
+            if (shouldIgnore(rawMessage, upsertType)) continue
 
-            const message = resolveMessage(rawMessage.message)
-
-            const m = {
-                key: rawMessage.key,
-                message: rawMessage.message,
-                get raw() { return rawMessage },
-                id: rawMessage.key.id,
-                category: message.category,
-                type: message.type,
-
-                get messageData() { return message.messageData },
-                contextInfo: message.messageData?.contextInfo,
-                messageTimestamp: rawMessage.messageTimestamp,
-                broadcast: rawMessage.broadcast,
-                pushName: rawMessage.pushName
-            }
-
-            if (m.contextInfo?.quotedMessage) {
-                const botId = activeSock.user?.id?.split(':')[0]
-                const quotedId = m.contextInfo.stanzaId
-                const remoteJid = m.contextInfo.remoteJid || m.raw.key.remoteJid
-                const participant = m.contextInfo.participant || remoteJid
-                const fromMe = participant.split(':')[0] === botId || participant === activeSock.user?.lid
-
-                let fullRaw = null
-                if (global.db && global.config?.saveHistory) {
-                    try {
-                        const chatIndex = await global.db.open('@history/' + remoteJid)
-                        const sender = chatIndex[quotedId] || participant
-                        const userHist = await global.db.open('@history/' + remoteJid + '/' + sender)
-                        if (Array.isArray(userHist.data)) {
-                            fullRaw = userHist.data.find(msg => msg.key?.id === quotedId) || null
-                        }
-                    } catch {}
+            const m = await buildMessage(rawMessage, {
+                sock: activeSock,
+                loadQuoted: async ({ remoteJid, quotedId, participant }) => {
+                    if (!global.db || !global.config?.saveHistory) return null
+                    const chatIndex = await global.db.open('@history/' + remoteJid)
+                    const sender = chatIndex[quotedId] || participant
+                    const userHist = await global.db.open('@history/' + remoteJid + '/' + sender)
+                    if (!Array.isArray(userHist.data)) return null
+                    return userHist.data.find(msg => msg.key?.id === quotedId) || null
                 }
+            })
 
-                const quotedKey = {
-                    remoteJid: remoteJid,
-                    fromMe: fromMe,
-                    id: quotedId,
-                    participant: participant
-                }
-
-                const realMessagePayload = fullRaw?.message || m.contextInfo.quotedMessage
-                const quoted = resolveMessage(realMessagePayload)
-
-                m.quoted = {
-                    key: quotedKey,
-                    id: quotedId,
-                    type: quoted.type,
-                    category: quoted.category,
-                    get messageData() { return quoted.messageData },
-                    contextInfo: quoted.messageData?.contextInfo || m.contextInfo,
-                    quotedType: m.contextInfo?.quotedType,
-
-                    message: realMessagePayload,
-                    quotedMessage: m.contextInfo.quotedMessage,
-                    rawMessage: fullRaw?.message || m.contextInfo.quotedMessage,
-                    raw: fullRaw || { key: quotedKey, message: m.contextInfo.quotedMessage },
-                    fullRaw: fullRaw,
-                    fakeObj: {
-                        key: quotedKey,
-                        message: realMessagePayload
-                    }
-                }
-            }
+            void global.bus.emit('message.received', { m })
 
             try {
-                let control = { end: false }
-                const files = mainLogic.query({ enabled: true })
-                const sort = files.sort((a, b) => {
-                    const priorityA = a.priority ?? Infinity
-                    const priorityB = b.priority ?? Infinity
-                    return priorityA - priorityB
+                await runHandlers(m, {
+                    handlers: sortHandlers(mainLogic.query({ enabled: true })),
+                    getSock: () => mainBot.sock,
+                    args: { modules }
                 })
-
-                for (let handler of sort) {
-                    if (control.end || !mainBot.sock) break
-                    await handler.script.call(m, {
-                        sock: mainBot.sock,
-                        control,
-                        modules
-                    })
-                }
             } catch (e) {
+                // 774 también es alguien a quien recuerdo (ver memorial.js)
                 if (e.statusCode === 774 || e.output?.statusCode === 428) {
                     console.error('main.js: conexion perdida (428/774), reiniciando proceso...')
                     process.exit(1)
@@ -240,9 +184,10 @@ async function StartBot() {
 
     mainBot.events.on('call', async (call) => {
         const activeSock = mainBot.sock
+        const callInfo = call[0]
+        if (callInfo?.status === 'offer') void global.bus.emit('call.offer', { id: callInfo.id, from: callInfo.from })
         if (!global.config?.antiCall || !activeSock) return
 
-        const callInfo = call[0]
         if (!callInfo || callInfo.status !== 'offer') return
 
         const caller = callInfo.from || ''

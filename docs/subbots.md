@@ -6,7 +6,7 @@ Un sub-bot es una **segunda (o enésima) cuenta de WhatsApp** ejecutada dentro d
 
 ## Gestor ✅
 
-`global.subbots` se crea al abrir la conexión principal (`core/library/subbotManager.js`), con el almacenamiento en `storage/subs`:
+`global.subbots` se crea al abrir la conexión principal (`src/core/library/subbotManager.js`), con el almacenamiento en `storage/subs`:
 
 ```js
 const manager = global.subbots
@@ -70,13 +70,13 @@ Errores (`IPCError`) con `code`: `TIMEOUT`, `WORKER_STOPPED`, `WORKER_CRASHED`, 
 | `sock` | Proxy hacia el worker (`session.mutableSock`): las llamadas viajan por IPC y son asíncronas. `sock.isSubbot === true`. |
 | `m.sock` y `conn` | Disponibles (`m.sock` solo existe aquí). |
 | Extensiones | Se aplican `socket.extensions.js` (builders, `sock.AIRich`, `sock.AIMuse`…) igual que al principal. |
-| `global.db` | Apunta a `storage/subs/<id>/store` durante el pipeline de ese sub-bot. |
+| `global.db` | Dentro del pipeline de ese sub-bot apunta a `storage/subs/<id>/store` (proxy con `AsyncLocalStorage`; ver [Arquitectura](architecture.md#base-de-datos-por-sub-bot-)). |
 | `m.quoted` | Se construye solo con lo que trae la cita; **no** se completa desde el historial. |
 | Foto de perfil | Se delega en el socket del bot principal; si falla, una imagen por defecto. |
 | Subida de medios | Usa `waUploadToServer` del socket principal. |
 | Eco propio | Se descartan los mensajes propios que el bot acaba de enviar (`ownEcho`) y los atrasados (>120 s) de tipo `append`. |
 
-⚠️ Como `global.db` cambia según el sub-bot que esté ejecutándose, no guardes referencias a `global.db` en variables de módulo: llámalo siempre dentro del `script`.
+`global.db` se resuelve en cada acceso, así que es seguro con mensajes concurrentes de varios sub-bots. Úsalo siempre dentro del flujo del mensaje (`await` del `script`): en un `setTimeout` o tarea suelta no hay contexto y apunta al store del bot principal.
 
 ## Almacenamiento
 

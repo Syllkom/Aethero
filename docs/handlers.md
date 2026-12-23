@@ -28,7 +28,7 @@ Antes de ejecutar ningún middleware, `func.before.handler.js` consulta `await m
 
 ## Escribir un handler
 
-Crea `handlers/mi-paso.handler.js`:
+Crea `src/handlers/mi-paso.handler.js`:
 
 ```js
 export default {
@@ -45,7 +45,7 @@ export default {
 Reglas:
 
 - **Debe ser `function`**, no flecha: el framework lo invoca con `.call(m, ...)`.
-- El archivo termina en `.handler.js` y está en `handlers/`.
+- El archivo termina en `.handler.js` y está en `src/handlers/`.
 - `enabled: false` lo desactiva sin borrarlo.
 - Sin `priority` se ejecuta al final (`Infinity`), junto al enrutador de plugins.
 - Las excepciones se registran como `main.js` y **cortan el resto del pipeline de ese mensaje**; usa `try/catch` si tu paso es opcional.

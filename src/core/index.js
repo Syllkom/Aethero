@@ -28,7 +28,7 @@ async function EventMessage(m) {
 
 export class CoreI {
     constructor(modulePath, env, options) {
-        this.modulePath = modulePath ?? path.resolve('./core/main.js')
+        this.modulePath = modulePath ?? path.resolve('./src/core/main.js')
         this.options = options
         this.fork = null
         this.env = env

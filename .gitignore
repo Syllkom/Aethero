@@ -8,5 +8,5 @@ storage/
 # Ignorar plugins y scrapers en esta rama (Framework)
 /plugins/*
 !/plugins/.gitkeep
-/library/scrapers/*
-!/library/scrapers/.gitkeep
+/src/library/scrapers/*
+!/src/library/scrapers/.gitkeep

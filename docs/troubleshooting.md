@@ -64,7 +64,7 @@ Falta ffmpeg. Comprueba `ffmpeg -version` o reinstala la dependencia opcional `f
 
 ## El sticker con audio dice "No se pudo reproducir el sonido del sticker"
 
-El audio debe ser un Ogg/Opus con la forma de una nota de voz de WhatsApp; el que crea ffmpeg a secas no lo es. El builder actual lo reempaqueta solo ([6.17](builders-reference.md#617-sticker-con-audio-contentaudiosticker--experimental)). Si ves el error, comprueba que tienes la versión reciente de `library/builders/audioSticker.builder.js` (debe exportar `normalizeOpusOgg`). Un video sin audio falla antes, con un error de ffmpeg.
+El audio debe ser un Ogg/Opus con la forma de una nota de voz de WhatsApp; el que crea ffmpeg a secas no lo es. El builder actual lo reempaqueta solo ([6.17](builders-reference.md#617-sticker-con-audio-contentaudiosticker--experimental)). Si ves el error, comprueba que tienes la versión reciente de `src/library/builders/audioSticker.builder.js` (debe exportar `normalizeOpusOgg`). Un video sin audio falla antes, con un error de ffmpeg.
 
 ## Mi sticker de video dura 5 s o pesa demasiado
 
@@ -80,7 +80,15 @@ El script `postinstall` de `package.json` (`node scripts/patch-baileys.mjs`) no 
 
 ## `Cannot find module '@napi-rs/canvas-android-arm-eabi'` (o `canvas` no carga) en Termux
 
-`@napi-rs/canvas` solo publica binario para Android **arm64**. Un Termux de 32 bits (`getprop ro.product.cpu.abi` → `armeabi-v7a`, aunque `uname -m` diga `armv8l`) no puede cargarlo. No es un fallo de Aethero: los plugins que dibujan imágenes y la conversión de imagen a sticker (`mediaConverter.js`, `richLink.builder.js`) dependen de canvas. Soluciones: usar un Android/Termux de 64 bits o ejecutar el bot en otro equipo. ⚠️ Un respaldo sin canvas (otro motor de imágenes) no existe hoy en el código.
+`@napi-rs/canvas` solo publica binario para Android **arm64**. Un Termux de 32 bits (`getprop ro.product.cpu.abi` → `armeabi-v7a`, aunque `uname -m` diga `armv8l`) no puede cargarlo. No es un fallo de Aethero.
+
+Con la versión actual del framework el bot **arranca igualmente** (carga perezosa, ver [Capacidades](architecture.md#capacidades-opcionales-)): el log mostrará `capacidades: canvas ✗  ffmpeg ✓`. Qué funciona sin canvas:
+
+- Stickers de imagen: sí, con respaldo de ffmpeg ✅.
+- Stickers de video, audio, menús, mapas: no usan canvas.
+- `richLink` y los plugins que dibujan imágenes: no. Si el plugin declara `requires: ['canvas']`, responde que no está disponible; si no lo declara y aún importa canvas arriba del archivo, ese plugin no se carga (el log muestra `Error de importación`) y el resto sigue funcionando.
+
+Si el error aparece en `npm install`, ver la entrada del `postinstall` más arriba. Para tener canvas completo: Android/Termux de 64 bits u otro equipo.
 
 ## Se queda en "Iniciando sesión…" o "No se pudo vincular el dispositivo"
 
@@ -96,7 +104,7 @@ Con `platform: 'android'` comprueba además que el parche se aplicó (`npm insta
 
 ## `addMap` o `addAlert` no existen / `==texto==` sale con los signos
 
-Tu copia de `library/builders/aiRich.builder.js` es anterior. Actualiza el archivo y reinicia el bot (los builders no se recargan en caliente). El amarillo es `==texto==`, sin llaves.
+Tu copia de `src/library/builders/aiRich.builder.js` es anterior. Actualiza el archivo y reinicia el bot (los builders no se recargan en caliente). El amarillo es `==texto==`, sin llaves.
 
 ## En el evento de grupo `even` sale `undefined` / no encuentro `event`
 

@@ -14,7 +14,7 @@ storage/
 
 ## Sesión de WhatsApp ✅
 
-`core/library/hyperDBAuth.js` guarda credenciales y claves Signal con `node:sqlite`:
+`src/core/library/hyperDBAuth.js` guarda credenciales y claves Signal con `node:sqlite`:
 
 - Tablas `creds` (`id`, `value`) y `keys` (`type`, `id`, `value`).
 - Modo WAL y `synchronous = NORMAL`; cada clave es una fila, así que no se reescribe un archivo entero por mensaje.
@@ -74,7 +74,7 @@ Si ocupa demasiado, desactívalo en `config.js`.
 
 ## Temporales
 
-`library/garbageCollector.js` revisa `storage/temp/` cada 60 s y borra **solo los archivos con más de 10 minutos** (`MAX_AGE`). Antes vaciaba la carpeta entera cada minuto. Aun así, no guardes ahí nada que deba durar. Las conversiones largas (por ejemplo `videoWebp`) trabajan en `os.tmpdir()` y borran sus archivos al terminar.
+`src/library/garbageCollector.js` revisa `storage/temp/` cada 60 s y borra **solo los archivos con más de 10 minutos** (`MAX_AGE`). Antes vaciaba la carpeta entera cada minuto. Aun así, no guardes ahí nada que deba durar. Las conversiones largas (por ejemplo `videoWebp`) trabajan en `os.tmpdir()` y borran sus archivos al terminar.
 
 ## Caché de metadatos de grupo
 

@@ -1,6 +1,6 @@
 # Objeto de mensaje `m`
 
-`m` se construye en `core/main.js` y **crece** al pasar por los [handlers](handlers.md). Cada sección indica desde qué prioridad existe cada parte.
+`m` se construye en `src/core/main.js` y **crece** al pasar por los [handlers](handlers.md). Cada sección indica desde qué prioridad existe cada parte.
 
 ## Base (antes de cualquier handler) ✅
 
