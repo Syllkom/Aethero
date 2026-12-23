@@ -34,7 +34,7 @@
       "comment": "Autor original de baileys-ipc (base del motor IPC actual, modificado y forkeado por Orwyth)"
     }
   ],
-  "license": "MIT",
+  "license": "BUSL-1.1",
   "engines": {
     "node": ">=23.13.0"
   },

@@ -7,7 +7,7 @@
   <a href="https://github.com/Syllkom/Aethero/commits/main"><img src="https://img.shields.io/github/last-commit/Syllkom/Aethero/main?style=flat-square&color=7c6cff" alt="Último commit"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.13-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 22.13 o superior">
   <img src="https://img.shields.io/badge/Baileys-WhatsApp-25D366?style=flat-square&logo=whatsapp&logoColor=white" alt="Baileys">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-blue?style=flat-square" alt="Licencia MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-BSL_1.1-blue?style=flat-square" alt="Licencia BSL 1.1"></a>
 </p>
 
 <p align="center">
@@ -191,6 +191,6 @@ storage/        Sesión y base de datos (se crea sola, no se versiona)
 
 ## Licencia
 
-Distribuido bajo licencia [MIT](LICENSE).
+Distribuido bajo la [Business Source License 1.1](LICENSE): puedes usar, modificar y ejecutar el bot libremente, pero no venderlo ni cobrar por acceso a él. Cada versión pasa a MIT cuatro años después de publicarse. La rama [`framework`](https://github.com/Syllkom/Aethero/tree/framework) sigue siendo MIT.
 
 <p align="center"><sub>Desarrollado por Orwyth</sub></p>
