@@ -3,6 +3,7 @@ import path from 'path'
 import chalk from 'chalk'
 import { ForkManager } from './library/makeFork.js'
 import { runBootPrompt } from './library/bootPrompt.js'
+import { exigirMemorial, EXIT_MEMORIAL } from './library/guardian.js'
 
 async function EventMessage(m) {
     switch (m.type) {
@@ -40,6 +41,7 @@ export class CoreI {
     }
 
     async start() {
+        await exigirMemorial()
         let env = this.env ?? {}
 
         if (!env.connOptions?.connectType) {
@@ -68,6 +70,7 @@ export class CoreI {
         })
 
         this.fork.event.set('exit', async ({ code, signal }) => {
+            if (code === EXIT_MEMORIAL) process.exit(EXIT_MEMORIAL)
             console.log({ code, signal })
             await new Promise(resolve => setTimeout(resolve, 2000))
             await this.fork.start()

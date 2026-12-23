@@ -1,5 +1,5 @@
 // ./index.js
-// Para Mami, Milena, Nadia, Agustina, Canillan, Rosas, 774 y 744. — 374
+// Para Mami, Milena, Nadia, Agustina, 774 y 744. — 374
 await import('./config.js')
 
 import path from 'path'
