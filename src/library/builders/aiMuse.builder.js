@@ -10,7 +10,8 @@ const KINDS = {
     audio: { label: 'Audio', mime: 'audio/mpeg', ext: 'mp3' },
     image: { label: 'Photo', mime: 'image/jpeg', ext: 'jpg' },
     video: { label: 'Video', mime: 'video/mp4', ext: 'mp4' },
-    document: { label: 'File', mime: 'application/octet-stream', ext: 'bin' }
+    document: { label: 'File', mime: 'application/octet-stream', ext: 'bin' },
+    html: { label: 'Web', mime: 'text/html; charset=utf-8', ext: 'html' }
 }
 
 const sha256hex = (v) => crypto.createHash('sha256').update(v).digest('hex')
@@ -66,10 +67,11 @@ export class AIMuse extends AIRich {
         return this
     }
 
-    attach(media, { type = 'document', mimetype, filename, title, alt } = {}) {
+    attach(media, { type = 'document', mimetype, filename, title, alt, pageCount = 1 } = {}) {
         if (!KINDS[type]) throw new TypeError(`Tipo de media no soportado: ${type}`)
-        if (!media) throw new Error('Media requerida')
-        this._attachments.push({ media, type, mimetype, filename, title, alt })
+        if (media === undefined || media === null || media === '') throw new Error('Media requerida')
+        if (type === 'html' && typeof media === 'string') media = Buffer.from(media, 'utf8')
+        this._attachments.push({ media, type, mimetype, filename, title, alt, pageCount })
         return this
     }
 
@@ -77,21 +79,33 @@ export class AIMuse extends AIRich {
     attachImage(media, options = {}) { return this.attach(media, { ...options, type: 'image' }) }
     attachVideo(media, options = {}) { return this.attach(media, { ...options, type: 'video' }) }
     attachDocument(media, options = {}) { return this.attach(media, { ...options, type: 'document' }) }
+    attachHtml(html, options = {}) {
+        if (typeof html !== 'string' && !Buffer.isBuffer(html) && !(html instanceof Uint8Array)) {
+            throw new TypeError('El contenido HTML debe ser texto o un Buffer')
+        }
+        const filename = options.filename || `web-${Date.now()}.html`
+        if (!/\.html?$/i.test(filename)) throw new TypeError('El archivo HTML debe terminar en .html o .htm')
+        return this.attach(html, { ...options, filename, type: 'html', mimetype: 'text/html; charset=utf-8' })
+    }
+    attachWeb(html, options = {}) { return this.attachHtml(html, options) }
 
     async #upload(att, index) {
         const kind = KINDS[att.type]
         let buffer = att.media
         if (!Buffer.isBuffer(buffer)) {
-            buffer = typeof buffer === 'string' && /^https?:\/\//i.test(buffer)
+            if (att.type === 'html') buffer = Buffer.from(buffer)
+            else buffer = typeof buffer === 'string' && /^https?:\/\//i.test(buffer)
                 ? await Toolkit.fetchBuffer(buffer, {}, { silent: false })
                 : Buffer.from(String(buffer), 'base64')
         }
         if (!buffer?.length) throw new Error(`Media #${index + 1} vacia o no descargable`)
 
         const mimetype = att.mimetype || mimeFromBuffer(buffer, kind.mime)
-        const filename = att.filename || `${att.type}-${Date.now()}-${index}.${mimetype.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || kind.ext}`
-        const content = { [att.type]: buffer, mimetype }
-        if (att.type === 'document') content.fileName = filename
+        const fallbackExt = att.type === 'html' ? 'html' : (mimetype.split('/')[1]?.split(';')[0]?.replace(/[^a-z0-9]/gi, '') || kind.ext)
+        const filename = String(att.filename || `${att.type}-${Date.now()}-${index}.${fallbackExt}`).replace(/[\\/\0-\x1f]/g, '_')
+        const mediaType = att.type === 'html' ? 'document' : att.type
+        const content = { [mediaType]: buffer, mimetype }
+        if (mediaType === 'document') content.fileName = filename
 
         const prepared = await prepareWAMessageMedia(content, {
             upload: this.#client.waUploadToServer || global.sock?.waUploadToServer,
@@ -116,11 +130,13 @@ export class AIMuse extends AIRich {
         return {
             att,
             path,
+            url,
             filename,
             mimetype,
             title: att.title || filename,
             alt: att.alt || att.title || filename,
             mutation: { id: sha256hex(url), highResMedia: media, previewMedia: media },
+            sizeBytes: Number(m.fileLength) || buffer.length,
             meta: {
                 content_hash: fileSha,
                 encrypted_media: {
@@ -131,7 +147,7 @@ export class AIMuse extends AIRich {
                     media_key_b64: b64(m.mediaKey),
                     media_key_timestamp_ms: timestamp,
                     media_transport: 'mmg',
-                    media_type: att.type,
+                    media_type: mediaType,
                     mime_type: mimetype
                 },
                 filename,
@@ -153,6 +169,17 @@ export class AIMuse extends AIRich {
         }
 
         for (const f of files) {
+            if (f.att.type === 'html') {
+                sections.push(AIRich.newLayout('Single', {
+                    title: f.title,
+                    url: f.url,
+                    file_extension: f.filename.split('.').pop().toLowerCase(),
+                    file_length: f.sizeBytes,
+                    page_count: Math.max(1, Number(f.att.pageCount) || 1),
+                    __typename: 'GenAIFileiEnz2PrimitiveEngineEmptyForced'
+                }))
+                continue
+            }
             const label = KINDS[f.att.type].label
             sections.push(AIRich.newLayout('Single', { text: `${label}: ${ISO(f.title)}`, __typename: 'GenAIMarkdownTextUXPrimitive' }))
         }
@@ -165,7 +192,7 @@ export class AIMuse extends AIRich {
 
         const displayText = [
             ...this._displayParts,
-            ...files.map((f) => `![${f.alt}](${f.path})`)
+            ...files.filter((f) => f.att.type !== 'html').map((f) => `![${f.alt}](${f.path})`)
         ].join('\n\n')
 
         if (this._dynamic) {
