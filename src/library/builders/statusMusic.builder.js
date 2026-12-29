@@ -7,13 +7,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
+import getFFmpegPath from '../media/ffmpegResolver.js'
 import { generateWAMessage, generateMessageIDV2 } from '@whiskeysockets/baileys'
 
-const require = createRequire(import.meta.url)
-
-let FFMPEG = 'ffmpeg'
-try { FFMPEG = require('ffmpeg-static') || FFMPEG } catch {}
+const FFMPEG = getFFmpegPath()
 
 const STATUS_JID = 'status@broadcast'
 const DEFAULT_MAX_DOWNLOAD = 45 * 1024 * 1024
